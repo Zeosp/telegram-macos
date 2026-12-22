@@ -49,3 +49,10 @@ test "removing Simplified Chinese keeps Traditional Chinese selected" {
     expectCall("language.doNotTranslate", args: ["zh-Hans"], count: 1)
     expectCall("language.doNotTranslate", args: ["zh-Hant"], count: 0)
 }
+
+test "language search ignores spaces around the query" {
+    set(packs: packSections(data), query: " deut ")
+    expect(element("pack.de").exists && !element("pack.en").exists)
+    set(query: " ")
+    expect(element("pack.de").exists && element("pack.en").exists)
+}

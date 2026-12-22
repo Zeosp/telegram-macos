@@ -51,7 +51,7 @@ component TimezoneRow(zone, checked) {
 
 FillScreen(surface: "card") {
     if data.ready {
-        let term = clockOffset(lower(query))
+        let term = clockOffset(lower(trim(query)))
         let prefix = l10n("Business.Hours.UTC")
         let matches = term == "" ? data.timezones : filter(data.timezones, zone => contains(lower(zone.title + ", " + utc(zone, prefix, true)), term))
         InputCard(variant: .searchBar) {

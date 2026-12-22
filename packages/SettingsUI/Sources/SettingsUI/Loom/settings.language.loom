@@ -177,7 +177,7 @@ component PackRow(pack, current, loading, layout, saved = false) {
 FillScreen {
     let layout = languagePackLayout == 1 ? ["nativeFirst": true, "height": 56, "extraInset": 9, "skip": 2, "separators": false] : nil
     let current = currentPack()
-    let search = lower(query)
+    let search = lower(trim(query))
     let terms = layout.nativeFirst == true && search != "" ? packWords(search) : nil
     let ready = count(data.official) > 0 || count(data.saved) > 0
     let official = search == "" ? packs.official : filter(packs.official, pack => matches(pack, search, terms))

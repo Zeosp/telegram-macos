@@ -28,7 +28,7 @@ state retry = nil
 
 let compactDiscussion = accountInfoLayout == 1
 func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= (compactDiscussion ? 10 : 5)
-func searchQuery() = searching ? query : ""
+func searchQuery() = searching ? trim(query) : ""
 func wordPrefix(title, query) {
     let loweredTitle = lower(title)
     let loweredQuery = lower(query)

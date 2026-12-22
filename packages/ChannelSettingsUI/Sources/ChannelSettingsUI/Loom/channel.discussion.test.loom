@@ -21,6 +21,10 @@ test "wordPrefix matches title start and space-delimited words ignoring case" {
     expect(!element("2").exists)
     expect(!element("3").exists)
 
+    handle("search", args: [" work "])
+    expect(element("1").exists)
+    expect(!element("2").exists)
+
     handle("search", args: ["de"])
     expect(element("1").exists)
     expect(element("3").exists)
