@@ -14,10 +14,18 @@ jobs:
           fetch-depth: 3
       - run: git submodule update --init --depth 1 -- packages/Loom
       - run: |
-          set -x
+          set +e +o pipefail
           xcodebuild -version
           screens="packages/SettingsUI/Sources/SettingsUI/Loom/settings.language packages/BusinessUI/Sources/BusinessUI/Loom/business.timezones packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.discussion"
-          tools/loom/loom --print-bin-path 2>&1 | tail -30
+          python3 - <<'PY'
+          p = "packages/Loom/Sources/LoomCore/Style.swift"
+          s = open(p).read()
+          old = "return (0..<3).map { (a[$0] * a[3] + (b[$0] * b[3] - a[$0] * a[3]) * t) / alpha } + [alpha]"
+          assert s.count(old) == 1
+          new = "var mixed = [alpha]; for i in 0..<3 { let x = a[i] * a[3]; let y = b[i] * b[3]; mixed.insert((x + (y - x) * t) / alpha, at: i) }; return mixed"
+          open(p, "w").write(s.replace(old, new))
+          PY
+          tools/loom/loom --print-bin-path > build.txt 2>&1; built=$?; grep -E "error|loomc" build.txt | tail -20; [ $built = 0 ] || exit 1
           for f in $screens; do echo "NEW $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
           for f in $screens; do git show 23150d3a73f3fdc900c11ff82bbe1cb097e0ed60:$f.loom > $f.loom; echo "OLD $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
         shell: bash
