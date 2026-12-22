@@ -9,13 +9,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel, macos-26, macos-15]
+        os: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 20
       - run: git submodule update --init --depth 1 -- packages/Loom
       - run: |
           set +e +o pipefail
@@ -32,5 +32,5 @@ jobs:
           PY
           tools/loom/loom --print-bin-path > build.txt 2>&1; built=$?; grep -E "error|loomc" build.txt | tail -20; [ $built = 0 ] || exit 1
           for f in $screens; do echo "NEW $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
-          for f in $screens; do git show 23150d3a73f3fdc900c11ff82bbe1cb097e0ed60:$f.loom > $f.loom; echo "OLD $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
+          for f in $screens; do git show 23150d3a73f3fdc900c11ff82bbe1cb097e0ed60:$f.loom > $f.loom || exit 1; echo "OLD $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
         shell: bash
