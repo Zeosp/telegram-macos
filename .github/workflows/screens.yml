@@ -6,8 +6,12 @@ permissions:
   contents: read
 jobs:
   screens:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26-intel, macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,6 +19,7 @@ jobs:
       - run: git submodule update --init --depth 1 -- packages/Loom
       - run: |
           set +e +o pipefail
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select --switch "$X"
           xcodebuild -version
           screens="packages/SettingsUI/Sources/SettingsUI/Loom/settings.language packages/BusinessUI/Sources/BusinessUI/Loom/business.timezones packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.discussion"
           python3 - <<'PY'
