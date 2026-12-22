@@ -1,0 +1,23 @@
+name: Screen tests
+on:
+  push:
+    branches: [screen-check]
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - run: git submodule update --init --depth 1 -- packages/Loom
+      - run: |
+          set -x
+          xcodebuild -version
+          screens="packages/SettingsUI/Sources/SettingsUI/Loom/settings.language packages/BusinessUI/Sources/BusinessUI/Loom/business.timezones packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/channel.discussion"
+          tools/loom/loom --print-bin-path 2>&1 | tail -30
+          for f in $screens; do echo "NEW $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
+          for f in $screens; do git show 23150d3a73f3fdc900c11ff82bbe1cb097e0ed60:$f.loom > $f.loom; echo "OLD $f"; tools/loom/loom test $f.loom; echo "exit $?"; done
+        shell: bash
