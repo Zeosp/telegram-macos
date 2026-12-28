@@ -41,10 +41,10 @@ final class StartThemeTests: XCTestCase {
         let animated: Bool, dark: Bool, bubbled: Bool?
     }
 
-    func testTheWindowOfTheAppAnimatesANewLookButNotTheFirstOneOrASize() {
+    func testTheWindowOfTheAppAnimatesANewLookButNotTheFirstOneOrASize() throws {
         StartTheme.install()
         let window = PortableWindow(size: CGSize(width: 40, height: 30)), usual = TelegramThemeHooks.prepareChange
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("theme-" + UUID().uuidString)
+        let folder = try newFolder()
         let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         var changes: [Change] = []
         TelegramThemeHooks.prepareChange = { changed, animated, dark, bubbled in
@@ -61,7 +61,6 @@ final class StartThemeTests: XCTestCase {
         set { $0.withUpdatedPalette(dayClassicPalette).withUpdatedBubbled(false) }
         let following = AppTheme.follow(manager, launch: .read(manager, systemIsDark: false), scale: .single(2)) { $0(window) }
         defer {
-            try? FileManager.default.removeItem(at: folder)
             following.dispose()
             TelegramThemeHooks.prepareChange = usual
         }

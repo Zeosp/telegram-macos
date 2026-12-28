@@ -124,6 +124,7 @@ final class StartApp {
         }
         let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
         AppQuit.asking = { [weak self] quit in self.map { $0.leave($0.openWindows, then: quit) } ?? quit() }
+        shared.askingToLeave = { [weak self] change in self.map { $0.leave($0.openWindows.prefix(1), then: change) } ?? change() }
         subscriptions.add(ActionDisposable { termination.cancel(); AppQuit.asking = { $0() } })
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))

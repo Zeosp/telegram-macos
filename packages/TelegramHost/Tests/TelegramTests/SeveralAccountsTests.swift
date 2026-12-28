@@ -179,20 +179,27 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         return { [weak context] in context }
     }
 
+    private func checkThatChangingTheAccountWaitsForTheAnswer() throws {
+        var waiting: [() -> Void] = []
+        shared.askingToLeave = { waiting.append($0) }
+        for account in try XCTUnwrap(shared.openAccounts.state).accounts { shared.switchToAccount(id: account.0, action: nil) }
+        XCTAssertTrue(waiting.count == 1 && value(shared.activeAccounts)?.primary?.peerId == person(2), "only another account asks, and it waits")
+        waiting.first?()
+        XCTAssertNotNil(value(shared.activeAccounts) { $0.primary?.peerId == self.person(1) })
+        shared.askingToLeave = { $0() }
+    }
+
     func testTheAccountThatIsLeftAndTheOneThatIsLoggedOutLeaveMemory() throws {
         try signIn(1)
         shared.beginNewAuth(testingEnvironment: false)
         try signIn(2)
-        let usual = Platform.current, usualScale = System.backingScale, missing = LoomScreenConfiguration.missingLibrary
-        Platform.install(Platform.headless())
+        try checkThatChangingTheAccountWaitsForTheAnswer()
+        let usualScale = System.backingScale, missing = LoomScreenConfiguration.missingLibrary
+        install(Platform.headless())
         System.updateScaleFactor(2)
         LoomPictureBackends.current = BlankInkBackend()
         LoomScreenConfiguration.missingLibrary = { _ in }
-        defer {
-            Platform.install(usual)
-            System.updateScaleFactor(usualScale)
-            LoomScreenConfiguration.missingLibrary = missing
-        }
+        defer { System.updateScaleFactor(usualScale); LoomScreenConfiguration.missingLibrary = missing }
         let environment = LoomUIEnvironment { [libraries] in libraries!.context() }
         let left = try (0 ..< 6).map { try showAndLeave(Int64($0 % 2 + 1), environment) }.dropLast()
         XCTAssertTrue(wait { left.allSatisfy { $0() == nil } }, "\(left.filter { $0() != nil }.count) of 5 account contexts are still there")

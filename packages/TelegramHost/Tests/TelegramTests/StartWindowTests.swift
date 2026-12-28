@@ -3,12 +3,11 @@ import Foundation
 import XCTest
 
 final class StartWindowTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-window-" + UUID().uuidString)
+    private var folder: URL!
     private var root: URL { folder.appendingPathComponent("root") }
     private var place: URL { root.appendingPathComponent("window.json") }
 
-    override func setUpWithError() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try newFolder(); try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
 
     func testThePlaceIsKeptInTheFolderOfTheAccounts() {
         let folder = URL(fileURLWithPath: "/tmp/one")

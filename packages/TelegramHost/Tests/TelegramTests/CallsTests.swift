@@ -84,10 +84,7 @@ extension AccountMediaTests {
     }
 
     private func dropReason(_ id: CallSessionInternalId) -> CallSessionTerminationReason? {
-        first(id) { state in
-            guard case let .dropping(reason) = state else { return nil }
-            return reason
-        }
+        first(id) { state in if case let .dropping(reason) = state { reason } else { nil } }
     }
 
     private func startsACall(_ start: () -> Disposable) throws -> PCallSession {
@@ -145,10 +142,7 @@ extension AccountMediaTests {
         XCTAssertTrue(host.getCrossAccountCallSession() === call)
         XCTAssertEqual([stage.opened.count, stage.shown.count], [1, 1])
         call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        XCTAssertEqual(first(id) { state -> Bool? in if case .accepting = state { true } else { nil } }, true)
         end(call)
         XCTAssertFalse(host.hasActiveCall)
         XCTAssertTrue(settles { stage.shown.isEmpty && host.peerCall == nil })
@@ -170,10 +164,7 @@ extension AccountMediaTests {
         let call = try XCTUnwrap(host.getCrossAccountCallSession())
         defer { end(call) }
         call.acceptCallSession()
-        XCTAssertEqual(first(id) { state -> Bool? in
-            if case .accepting = state { return true }
-            return nil
-        }, true)
+        XCTAssertEqual(first(id) { state -> Bool? in if case .accepting = state { true } else { nil } }, true)
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {

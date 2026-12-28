@@ -18,6 +18,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
     let systemProxy: SystemProxyFollower?
     var accountReady: () -> Void = {}
+    var askingToLeave: (@escaping () -> Void) -> Void = { $0() }
     private let deviceName = MetaDisposable(), passcode = MetaDisposable()
     private(set) var newKey: DatabaseKeyRotationFinisher?
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
@@ -55,6 +56,10 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
 
     override var openWindows: [any AppAccountContext] { StartContext.current.map { [$0] } ?? [] }
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.update(image, isTemplate: isTemplate) }
+    override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
+        guard openAccounts.state?.primary?.id != id else { return }
+        askingToLeave { super.switchToAccount(id: id, action: action) }
+    }
     override func baseSettingsChanged() {
         super.baseSettingsChanged()
         tray.platform.show(baseSettings.statusBar)

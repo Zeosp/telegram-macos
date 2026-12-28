@@ -4,7 +4,7 @@ import PlatformServices
 import XCTest
 
 final class StartShareTests: XCTestCase {
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-share-" + UUID().uuidString)
+    private var folder: URL!
     private static let lineBreakName: String = {
         #if os(Windows)
         "line break.txt"
@@ -19,11 +19,10 @@ final class StartShareTests: XCTestCase {
     private var arrives: XCTestExpectation?
 
     override func setUpWithError() throws {
+        folder = try newFolder()
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
-
-    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func make(_ name: String, _ text: String = "x") throws -> String {
         let url = work.appendingPathComponent(name)

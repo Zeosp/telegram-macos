@@ -27,20 +27,19 @@ final class StartNotificationsTests: XCTestCase {
         }
     }
 
-    func testAScreenThatIsLockedAtTheStartHidesMessagesUntilTheUnlock() {
-        let previous = Platform.current, workspace = LockedWorkspace(), windows = HeadlessWindows(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-notifications-" + UUID().uuidString)
+    func testAScreenThatIsLockedAtTheStartHidesMessagesUntilTheUnlock() throws {
+        let workspace = LockedWorkspace(), windows = HeadlessWindows(), folder = try newFolder()
         windows.applicationIsActive = true
-        Platform.install(Platform.headless(windows: windows, workspace: workspace))
+        install(Platform.headless(windows: windows, workspace: workspace))
         let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false), shared = AppShared(accountManager: manager)
         shared.lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
         var states: [[Bool]] = []
         let isLocked = shared.lock.states.start(next: { states.append([$0.isLocked, StartNotifications.isWatched(HeadlessWindow(), $0)]) })
-        defer { isLocked.dispose(); Platform.install(previous) }
+        defer { isLocked.dispose() }
         for event in [.screenDidUnlock, .screenDidLock, .sessionDidResignActive, .screenDidUnlock, .sessionDidBecomeActive] as [PlatformWorkspaceEvent] { workspace.handlers[event]?() }
         XCTAssertEqual(states, [true, false, true, false].map { [$0, !$0] })
 
         _ = value(combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()))
-        try? FileManager.default.removeItem(at: folder)
         withExtendedLifetime(shared) {}
     }
 }

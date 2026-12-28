@@ -74,9 +74,13 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertEqual(LoomModals.controllers(in: window).count, 1, "a question opens in the window that asks it"); LoomModals.closeAll(in: window)
 
         let ask = LoomAsk.presentProvider, unsaved = try ["one", "two"].map { try LoomScreenController(.binary(LoomCompiler.compile("Text(\"\($0)\")").encoded()), environment: main.loomUI) }
-        var quits = 0, questions: [(PlatformWindow, (Value) -> Void)] = []
+        var quits = 0, changes = 0, questions: [(PlatformWindow, (Value) -> Void)] = []
         LoomAsk.presentProvider = { window, _, _, _, _, _, _, reply in questions.append((window, reply)) }
         for (page, pages) in zip(unsaved, [try XCTUnwrap(app.main?.pages), pages]) { pages.push(page, false); page.hasUnsavedInput = true }
+        main.sharedContext.askingToLeave { changes += 1 }
+        XCTAssertTrue(changes == 0 && questions.last?.0 === start.window, "changing the account asks in the main window")
+        questions.popLast()?.1(["button": "ok"])
+        XCTAssertTrue(changes == 1 && questions.isEmpty, "a chat in its own window stays open and doesn't ask")
         AppQuit.asking { quits += 1 }
         for (window, page) in zip([start.window, window], unsaved) {
             XCTAssertTrue(quits == 0 && questions.last?.0 === window, "every window with something unsaved asks")
