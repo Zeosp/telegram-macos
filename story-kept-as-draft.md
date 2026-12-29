@@ -35,15 +35,15 @@ The same steps. The drafts menu is there, and the draft opens with its caption:
 
 ## Confirmation
 
-- **System and commit:** Ubuntu 24.04 x86-64 (X11, openbox), the full app with the sample account, before and after on `loom` at 6884dfa84 plus #6798 and #6869, with the public engine branch `loom-macos-pin` at ab2c2ee06f. I used that commit because the later Loom pin (since d23303525) doesn't give a working window in my Linux build. The full app was not run on bc7c05697, which this branch starts from.
+- **System and commit:** Ubuntu 24.04 x86-64 (X11, openbox), the full app with the sample account, before and after on `loom` at 6884dfa84 plus #6798 and #6869, with the public engine branch `loom-macos-pin` at ab2c2ee06f. I used that commit because the later Loom pin (since d23303525) doesn't give a working window in my Linux build. The full app was not run on 121003c17, which this branch starts from. The quit function of #6974 was in my build for steps 1 to 3 in their last run, with its own question about the export replaced by "no".
 - **What I did in the app:**
   1. New Story, a photo, a caption, `kill -TERM`, a new start. Before: nothing is left. After: the draft is there and opens with the caption.
   2. A 50-second video with a caption, Ctrl+L, the X of the window. Before: with a photo, nothing is left. After: the video is in the drafts.
-  3. Ctrl+Q and "Discard": the app ends and there is no new draft.
+  3. Ctrl+Q and "Discard": the app ends and there is no new draft. Ctrl+Q, Escape and then `kill -TERM`: the draft is there.
   4. A photo without changes, `kill -TERM`: no new draft.
   5. Opened a draft, changed the caption, `kill -TERM`: one draft, with the new caption.
   6. For the lines I folded: changed the brightness of a video and applied it, opened a collage grid and closed it.
-- **Tests:** `StartStoriesTests`, `StartClosingTests` and `StartChatWindowsTests`, 8 of 8 pass on the commit above. The rest of the suites weren't run. No new test: the tests here have no way to put a photo into the story editor of the running app.
+- **Tests:** `StartStoriesTests`, `StartClosingTests` and `StartChatWindowsTests`, 8 of 8 pass on the commit above; the last two again with the quit function of #6974. The rest of the suites weren't run. No new test: the tests here have no way to put a photo into the story editor of the running app.
 - **What I didn't test:** Windows and the Mac, and a real shutdown of the system; `SIGTERM` stands for it. A recording that is still running and a collage that isn't full yet can't be a draft, so they are still lost.
 
 - [x] I confirm that I ran the full app with this change and saw that it works, or, for tests, tools and documents only, that I ran or checked what I changed.
