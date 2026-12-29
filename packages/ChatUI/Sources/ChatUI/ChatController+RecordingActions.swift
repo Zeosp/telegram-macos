@@ -136,7 +136,7 @@ extension ChatController {
 
     func presentVideoRecorder(_ state: ChatRecordingVideoState, analyticsContext: AnalyticsContext) -> Bool {
         let recorder = VideoRecorderModal.present(context, state, { [weak chatInteraction] in
-            chatInteraction?.submitRecording($0, analyticsContext: analyticsContext, request: $1) ?? $1?.end()
+            MediaRecorderHooks.setPendingRecording(chatInteraction as Any, $0, analyticsContext, $1)
         }, { [weak chatInteraction] in chatInteraction?.update { $0.withoutRecordingState() } })
         if let recorder { videoRecorderModal = recorder }
         return recorder != nil
