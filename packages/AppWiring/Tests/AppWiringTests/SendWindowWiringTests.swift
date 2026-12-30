@@ -100,7 +100,7 @@ final class SendWindowWiringTests: WiringTestCase {
         let context = try start(), files = FileManager.default, note = try file("note.txt"), gone = try file("gone.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000007.png")
         let place = EngineMediaResource.Id("unsent-attachments_\(context.peerId.toInt64())_0"), resources = context.engine.resources
         var chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), shown = ""
-        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in shown = "\(spec)" }
+        LoomAsk.presentProvider = { [window] _, spec, _, _, _, _, _, _ in shown = LoomModals.controllers(in: window).isEmpty ? "under the window" : "\(spec)" }
         func end(_ modal: LoomScreenModal) {
             XCTAssertEqual(AttachmentComposer.keep(in: chat)?.wait(timeout: .now() + 10), .success)
             (modal.screen.host() as AttachmentComposer?)?.close()
