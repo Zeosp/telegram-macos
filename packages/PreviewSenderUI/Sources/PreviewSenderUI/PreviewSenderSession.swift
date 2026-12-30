@@ -2217,7 +2217,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
             _ = (pickedFiles(unsent.attachments.urls) |> deliverOnMainQueue).start(next: { files in
                 guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil else { return unsent.discardUnpacked() }
                 let refused = zip(unsent.attachments.urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
-                for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: chat.context.window) }
+                defer { for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: chat.context.window) } }
                 unsent.remove(refused.map(\.url))
                 guard !unsent.attachments.urls.isEmpty else { return UnsentAttachments.storing.async { [unsent] in unsent.forget(in: location, resources) } }
                 LoomScreens.present("media.preview_sender", context: chat.context, state: ["chatComposer": true],
