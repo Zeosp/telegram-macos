@@ -2219,7 +2219,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
                 let refused = zip(unsent.attachments.urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
                 for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: chat.context.window) }
                 unsent.remove(refused.map(\.url))
-                guard !unsent.attachments.urls.isEmpty else { return UnsentAttachments.storing.async { unsent.forget(in: location, resources) } }
+                guard !unsent.attachments.urls.isEmpty else { return UnsentAttachments.storing.async { [unsent] in unsent.forget(in: location, resources) } }
                 LoomScreens.present("media.preview_sender", context: chat.context, state: ["chatComposer": true],
                     native: ["interaction": chat, "caption": unsent.caption as Any, "restored": unsent])
             })
