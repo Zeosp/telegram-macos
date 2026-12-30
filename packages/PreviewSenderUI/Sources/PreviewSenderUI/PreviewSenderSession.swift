@@ -542,7 +542,6 @@ private final class PreviewSenderSession {
             mediaPreparationQueues.forEach { $0.isSuspended = false }
             LoomPopovers.closeAll(in: InputDataUIHooks.mainWindow())
             analyticsMediaJourney?.previewShown()
-            if let restored { UnsentAttachments.storing.async { [chat] in restored.forget(in: chat.chatLocation, chat.context.engine.resources) } }
         }
         if let view = modal.screen.loomView {
             attachLoomView(view)
@@ -579,17 +578,17 @@ private final class PreviewSenderSession {
         ["sourceInvalid", .bool(chat.presentation.isTopicMode && chat.presentation.threadInfo == nil)]
     }
 
-    func keep() -> DispatchGroup? {
-        guard chatComposer, appFile == nil, !sent, !cleanedUp, !_urls.isEmpty, chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+    func keep(_ kept: DispatchGroup) {
+        guard chatComposer, appFile == nil, !sent, !cleanedUp, !_urls.isEmpty, chat.peerId.namespace != Namespaces.Peer.SecretChat else { return }
         var attachments = attachments
         for url in _urls {
             guard let source = PendingVideoRenders.shared.info(for: url.path)?.source else { continue }
             _ = attachments.edit(url, into: URL(fileURLWithPath: source), keepsPreview: true)
         }
         var unsent = UnsentAttachments(attachments, caption: temporaryInputState == nil ? textView.interactions.presentation.textInputState() : nil)
-        let kept = DispatchGroup()
-        UnsentAttachments.storing.async(group: kept) { [chat] in unsent.store(in: chat.chatLocation, chat.context.engine.resources) }
-        return kept
+        UnsentAttachments.storing.async(group: kept) { [chat, restored] in
+            if unsent.store(in: chat.chatLocation, chat.context.engine.resources) { restored?.forget(in: chat.chatLocation, chat.context.engine.resources) }
+        }
     }
 
     lazy var images = LoomChainedImageSource(.prefix("previewRendering:"), fallback: (context as? LoomUIContextProviding)?.loomImages) { [weak self] name, _, _, _, update in
@@ -1852,6 +1851,7 @@ private final class PreviewSenderSession {
         for resource in cachedArchiveResources where !keptIds.contains(resource.id) { archiver.remove(.resource(resource)) }
         copies.add(Set(_urls.map(\.path)))
         copies.close(keeping: kept)
+        if let restored { UnsentAttachments.storing.async { [chat] in restored.forget(in: chat.chatLocation, chat.context.engine.resources) } }
         removeEffectOverlay()
         paymentConfirmation = nil
         presentationDisposables.dispose()
@@ -2207,7 +2207,12 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         LoomModals.controllers(in: chat.context.window).lazy.compactMap { session(for: $0) }.first { $0.chat === chat && !$0.sent }
     }
 
-    public static func keep(in chat: ChatInteraction) -> DispatchGroup? { open(in: chat)?.keep() }
+    public static func keep(in chat: ChatInteraction) -> DispatchGroup {
+        let kept = DispatchGroup()
+        open(in: chat)?.keep(kept)
+        UnsentAttachments.storing.async(group: kept) {}
+        return kept
+    }
 
     public static func restore(in chat: ChatInteraction) {
         let location = chat.chatLocation, resources = chat.context.engine.resources

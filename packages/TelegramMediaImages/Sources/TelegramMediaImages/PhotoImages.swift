@@ -293,13 +293,25 @@ func prefetchMediaImages(_ data: ImageRenderData, fittedSize: CGSize, scale: CGF
     client.prefetchBatch(requests, completion: completion)
 }
 
+extension Signal where T == ImageRenderData {
+    func drawn(_ prepare: ((TransformImageArguments, ImageRenderData, @escaping () -> Void) -> Void)? = nil, by draw: @escaping (TransformImageArguments, ImageRenderData) -> LoomPicture?) -> Signal<ImageDataTransformation, E> {
+        self |> map { ImageDataTransformation(data: $0, prepare: prepare, execute: draw) }
+    }
+
+    func drawn(scale: CGFloat, transform: Bool = false, fitting size: @escaping (TransformImageArguments) -> CGSize, by draw: @escaping (TransformImageArguments, ImageRenderData) -> LoomPicture?) -> Signal<ImageDataTransformation, E> {
+        drawn({ arguments, data, completion in
+            prefetchMediaImages(data, fittedSize: size(arguments), scale: scale, transform: transform, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+        }, by: draw)
+    }
+}
+
 public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: EngineRawPeer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
-    return signal |> map { ImageDataTransformation(data: $0, prepare: { arguments, data, completion in
-        prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: isOriginal, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-    }, execute: { drawChatMessagePhoto(arguments: $0, data: $1, scale: scale, isOriginal: isOriginal) }) }
+    return signal.drawn(scale: scale, transform: isOriginal, fitting: { $0.mediaSize }) {
+        drawChatMessagePhoto(arguments: $0, data: $1, scale: scale, isOriginal: isOriginal)
+    }
 }
 
 func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, isOriginal: Bool = false) -> LoomPicture? {
@@ -323,7 +335,7 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
 public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessageWebFilePhotoDatas(account: account, photo: photo, synchronousLoad: synchronousLoad)
     
-    return signal |> map { ImageDataTransformation(data: $0, prepare: { arguments, data, completion in
+    return signal.drawn({ arguments, data, completion in
         let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
         if useActualDimensions, data.fullSizeComplete, let fullSizeData = data.fullSizeData {
             let options = ImageDecodeOptions(thumbnail: false, transform: false, probeOnly: true)
@@ -335,7 +347,7 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
         } else {
             prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: false, completion: completion)
         }
-    }, execute: { drawChatMessageWebFilePhoto(arguments: $0, data: $1, scale: scale, useActualDimensions: useActualDimensions) }) }
+    }) { drawChatMessageWebFilePhoto(arguments: $0, data: $1, scale: scale, useActualDimensions: useActualDimensions) }
 }
 
 func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, useActualDimensions: Bool) -> LoomPicture? {
@@ -362,9 +374,9 @@ public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMed
 public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, small:Bool, synchronousLoad: Bool = false, autoFetchFullSize: Bool = true, applyOrientation: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let fullRepresentationSize = small ? CGSize(width: 240.0, height: 240.0) : CGSize(width: 1280.0, height: 1280.0)
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
-    return signal |> map { ImageDataTransformation(data: $0, prepare: { arguments, data, completion in
-        prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: applyOrientation, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-    }, execute: { drawChatWebpageSnippetPhoto(arguments: $0, data: $1, scale: scale, applyOrientation: applyOrientation) }) }
+    return signal.drawn(scale: scale, transform: applyOrientation, fitting: { $0.mediaSize }) {
+        drawChatWebpageSnippetPhoto(arguments: $0, data: $1, scale: scale, applyOrientation: applyOrientation)
+    }
 }
 
 func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, applyOrientation: Bool) -> LoomPicture? {
@@ -390,10 +402,9 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: CGSize(width: 240, height: 240), autoFetchFullSize: autoFetchFullSize)
     let images = drawsPlaceholder ? signal : signal |> filter { $0.fullSizeData != nil || $0.thumbnailData != nil }
 
-    return images |> map { ImageDataTransformation(data: $0, prepare: { arguments, data, completion in
-        let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-        prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-    }, execute: { drawMediaGridMessagePhoto(arguments: $0, data: $1, scale: scale, drawsPlaceholder: drawsPlaceholder) }) }
+    return images.drawn(scale: scale, fitting: { $0.imageSize.aspectFilled($0.boundingSize).fitted($0.imageSize) }) {
+        drawMediaGridMessagePhoto(arguments: $0, data: $1, scale: scale, drawsPlaceholder: drawsPlaceholder)
+    }
 }
 
 func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, drawsPlaceholder: Bool = true) -> LoomPicture? {
@@ -413,7 +424,7 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: NSMakeSize(100, 100), synchronousLoad: synchronousLoad, useMiniThumbnailIfAvailable: true, onlyThumbnail: onlyThumbnail)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
-    return signal |> map { ImageDataTransformation(data: $0, execute: { drawChatSecretPhoto(arguments: $0, data: $1, scale: scale, onlyThumbnail: onlyThumbnail, isOriginal: isOriginal) }) }
+    return signal.drawn { drawChatSecretPhoto(arguments: $0, data: $1, scale: scale, onlyThumbnail: onlyThumbnail, isOriginal: isOriginal) }
 }
 
 func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool, isOriginal: Bool = false) -> LoomPicture? {
@@ -442,7 +453,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
 public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMediaReference, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference)
     
-    return signal |> map { ImageDataTransformation(data: $0, prepare: { _, data, completion in
+    return signal.drawn({ _, data, completion in
         let needsThumbnail = !(data.fullSizeComplete && data.fullSizeData != nil)
         let inputs = [(needsThumbnail ? data.thumbnailData : nil, data.thumbnailIdentity), (data.fullSizeComplete ? data.fullSizeData : nil, data.fullSizeIdentity)]
         let requests = inputs.compactMap { input -> (Data, ImageDecodeOptions)? in
@@ -452,7 +463,7 @@ public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMed
             return (bytes, options)
         }
         ImageDecodeClient.shared.prefetchBatch(requests, completion: completion)
-    }, execute: { drawChatMessagePhotoThumbnail(arguments: $0, data: $1, scale: scale) }) }
+    }) { drawChatMessagePhotoThumbnail(arguments: $0, data: $1, scale: scale) }
 }
 
 func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {

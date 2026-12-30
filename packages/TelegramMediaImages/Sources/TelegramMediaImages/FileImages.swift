@@ -83,7 +83,7 @@ public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifi
 public func chatMessageImageFile(account: Account, fileReference: FileMediaReference, progressive: Bool = false, scale: CGFloat, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessageFileDatas(account: account, fileReference: fileReference, progressive: progressive, justThumbail: true, synchronousLoad: synchronousLoad)
     
-    return signal |> map { ImageDataTransformation(data: $0, execute: { drawChatMessageImageFile(arguments: $0, data: $1, scale: scale) }) }
+    return signal.drawn { drawChatMessageImageFile(arguments: $0, data: $1, scale: scale) }
 }
 
 func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
@@ -102,8 +102,7 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
 }
 
 public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
-    return chatMessageFileDatas(account: account, fileReference: fileReference, progressive: false)
-        |> map { ImageDataTransformation(data: $0, execute: { drawInstantPageImageFile(arguments: $0, data: $1, scale: scale) }) }
+    return chatMessageFileDatas(account: account, fileReference: fileReference, progressive: false).drawn { drawInstantPageImageFile(arguments: $0, data: $1, scale: scale) }
 }
 
 func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {

@@ -46,13 +46,13 @@ struct UnsentAttachments: Codable {
         return Self.all(in: chat, resources).count == all.count
     }
 
-    mutating func store(in chat: ChatLocation, _ resources: TelegramEngine.Resources) {
+    mutating func store(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> Bool {
         let own = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).path + "/"
         for path in attachments.urls.map(\.path) + attachments.previews.values where path.hasPrefix(own) {
             copies[path] = loomReadStoredFileSize(path).map { Copy(id: "unsent-attachment_\(UUID().uuidString)", size: $0) }
         }
-        guard Self.write(Self.all(in: chat, resources) + [self], in: chat, resources) else { return }
-        for (path, copy) in copies { _ = resources.copyResourceData(id: .init(copy.id), fromTempPath: path, synchronous: true) }
+        guard Self.write(Self.all(in: chat, resources) + [self], in: chat, resources) else { return false }
+        return copies.reduce(true) { resources.copyResourceData(id: .init($1.value.id), fromTempPath: $1.key, synchronous: true) && $0 }
     }
 
     static func last(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> Self? { all(in: chat, resources).last }
@@ -85,8 +85,9 @@ struct UnsentAttachments: Codable {
     }
 
     func forget(in chat: ChatLocation, _ resources: TelegramEngine.Resources) {
-        let others = Self.all(in: chat, resources).filter { $0.id != id }
-        if !others.isEmpty { _ = Self.write(others, in: chat, resources) }
-        _ = resources.removeCachedResources(ids: copies.values.map { .init($0.id) } + (others.isEmpty ? [Self.place(chat)] : []), force: true).start()
+        let all = Self.all(in: chat, resources), others = all.filter { $0.id != id }, removed = DispatchSemaphore(value: 0)
+        guard others.count < all.count, Self.write(others, in: chat, resources) else { return }
+        _ = resources.removeCachedResources(ids: copies.values.map { .init($0.id) } + (others.isEmpty ? [Self.place(chat)] : []), force: true).start(completed: { removed.signal() })
+        removed.wait()
     }
 }

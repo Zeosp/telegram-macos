@@ -117,21 +117,11 @@ public enum LoomMessageImages {
     public static func photo(engine: TelegramEngine, reference: ImageMediaReference, scale: CGFloat) -> Source {
         let image = reference.media
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size ?? .zero
-        let datas = chatMessagePhotoDatas(engine: engine, imageReference: reference, autoFetchFullSize: true)
-        let signal = datas |> map { data in
-            ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-                var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-                switch arguments.resizeMode {
-                case .none:
-                    break
-                default:
-                    fittedSize = fittedSize.fitted(arguments.imageSize)
-                }
-                prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-            }, execute: { arguments, data in
-                drawChatMessagePhoto(arguments: arguments, data: data, scale: scale)
-            })
-        }
+        let signal = chatMessagePhotoDatas(engine: engine, imageReference: reference, autoFetchFullSize: true).drawn(scale: scale, fitting: {
+            let size = $0.imageSize.aspectFilled($0.boundingSize)
+            if case .none = $0.resizeMode { return size }
+            return size.fitted($0.imageSize)
+        }) { drawChatMessagePhoto(arguments: $0, data: $1, scale: scale) }
         return Source(signal: signal, dimensions: dimensions)
     }
 
@@ -189,10 +179,8 @@ public enum LoomMessageImages {
             return message(account, name, prefix: photoPrefix) |> map { message in
                 guard let message = message else { return nil }
                 for media in message.media {
-                    if let image = media as? TelegramMediaImage {
-                        return photo(engine: TelegramEngine(account: account), reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
-                    }
-                    if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let image = content.image {
+                    let page: TelegramMediaWebpageLoadedContent? = if case let .Loaded(content)? = (media as? TelegramMediaWebpage)?.content { content } else { nil }
+                    if let image = media as? TelegramMediaImage ?? page?.image {
                         return photo(engine: TelegramEngine(account: account), reference: .message(message: MessageReference(message._asMessage()), media: image), scale: scale)
                     }
                 }
