@@ -139,7 +139,7 @@ public enum LoomMessageImages {
         let file = reference.media
         let dimensions = file.dimensions?.size ?? largestImageRepresentation(file.previewRepresentations)?.dimensions.size ?? .zero
         if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-            return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale, fits: true)
+            return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale)
         }
         if file.isVideo || file.isAnimated {
             return Source(signal: chatMessageVideo(account: account, fileReference: reference, scale: scale), dimensions: dimensions)
@@ -148,35 +148,33 @@ public enum LoomMessageImages {
     }
 
     public static func emoji(engine: TelegramEngine, file: TelegramMediaFile, scale: CGFloat) -> Source {
-        return sticker(engine: engine, reference: file.packFileReference, scale: scale, fits: true)
+        return sticker(engine: engine, reference: file.packFileReference, scale: scale)
     }
 
     public static func staticSticker(engine: TelegramEngine, reference: FileMediaReference, scale: CGFloat) -> Source {
-        let file = reference.media
-        let raw = file.dimensions?.size
-        let dimensions = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? NSMakeSize(512, 512)
-        let signal = chatMessageSticker(engine: engine, file: reference, small: false, scale: scale, fetched: true)
-        return Source(signal: signal, dimensions: dimensions, fitsBox: true)
+        Source(signal: chatMessageSticker(engine: engine, file: reference, small: false, scale: scale, fetched: true), dimensions: stickerSize(reference.media), fitsBox: true)
     }
 
     public static let stillStickerPixels: ClosedRange<Int> = 32 ... 1024
 
     public static func stillSticker(account: Account, reference: FileMediaReference, scale: CGFloat, pixels: Int) -> Source {
         let side = CGFloat(min(max(pixels, stillStickerPixels.lowerBound), stillStickerPixels.upperBound)) / 2
-        return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale, fits: true, frameSide: side)
+        return sticker(engine: TelegramEngine(account: account), reference: reference, scale: scale, frameSide: side)
     }
 
-    private static func sticker(engine: TelegramEngine, reference: FileMediaReference, scale: CGFloat, fits: Bool, frameSide: CGFloat = 64) -> Source {
-        let file = reference.media
-        let raw = file.dimensions?.size
-        let dimensions = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }) ?? NSMakeSize(512, 512)
+    private static func stickerSize(_ file: TelegramMediaFile) -> CGSize {
+        file.dimensions.map(\.size).flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil } ?? CGSize(width: 512, height: 512)
+    }
+
+    private static func sticker(engine: TelegramEngine, reference: FileMediaReference, scale: CGFloat, frameSide: CGFloat = 64) -> Source {
+        let file = reference.media, dimensions = stickerSize(file)
         let signal: Signal<ImageDataTransformation, NoError>
         if file.mimeType == "image/webp" || (!file.isAnimatedSticker && !file.isVideoSticker && !file.isWebm && file.mimeType != "application/x-tgsticker" && file.mimeType != "video/webm" && file.fileName != "webm-preview") {
             signal = chatMessageSticker(engine: engine, file: reference, small: false, scale: scale, fetched: true)
         } else {
             signal = chatMessageAnimatedSticker(engine: engine, file: reference, small: false, scale: scale, size: dimensions.aspectFitted(NSMakeSize(frameSide, frameSide)), fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
         }
-        return Source(signal: signal, dimensions: dimensions, fitsBox: fits)
+        return Source(signal: signal, dimensions: dimensions, fitsBox: true)
     }
 
     private static func message(_ account: Account, _ name: String, prefix: String) -> Signal<EngineMessage?, NoError> {
