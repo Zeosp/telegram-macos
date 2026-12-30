@@ -209,11 +209,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
         }
         self.key = key
         self.session = session
-        session.registerRowControl(self, forKey: key)
-    }
-
-    deinit {
-        session?.unregisterRowControl(self, forKey: key)
+        session.rowControls[key] = Weak(self)
     }
 
     func apply(item: any PreviewSenderItem) {
@@ -434,8 +430,7 @@ private final class PreviewSenderSession {
     private var cachedArchiveResources: [LocalFileArchiveMediaResource] = []
     private var renderWait = PreviewSenderRenderWait()
     private var agentCaptionBypass = false
-    private var agentCaption: (token: Int, disposable: MetaDisposable, glow: (any PreviewSenderAgentGlowHost)?)?
-    private var agentCaptionToken = 0
+    private var agentCaption: (disposable: MetaDisposable, glow: (any PreviewSenderAgentGlowHost)?)?
     private var childGuard: (() -> Bool)?
     private var paymentConfirmation: (context: AnalyticsContext, result: (ConfirmResult) -> Void, cancelled: () -> Void, dismissed: () -> Void)?
     private var sentMedias: [EngineMedia]?
@@ -453,7 +448,7 @@ private final class PreviewSenderSession {
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
     private(set) var rowItemsByKey: [String: any PreviewSenderItem] = [:]
-    private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
+    fileprivate var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private(set) weak var loomView: LoomView?
     private weak var registeredWindow: HandlerWindow?
@@ -496,19 +491,8 @@ private final class PreviewSenderSession {
         }
     }
 
-    init(
-        urls: [URL],
-        appFile: TelegramMediaFile?,
-        chat: ChatInteraction,
-        asMedia: Bool,
-        caption: ChatTextInputState?,
-        presentation: TelegramPresentationTheme?,
-        analyticsContext: AnalyticsContext?,
-        storyAttachment: Bool = false,
-        chatComposer: Bool = false,
-        restored: UnsentAttachments? = nil
-    ) {
-        let resolvedAnalytics = chat.captureAnalyticsContext(inherited: analyticsContext ?? chat.captureAnalyticsContext())
+    init(_ args: LoomScreenArguments, chat: ChatInteraction) {
+        let resolvedAnalytics = chat.captureAnalyticsContext(inherited: args.native("analyticsContext") ?? chat.captureAnalyticsContext())
         let analyticsPresentation = resolvedAnalytics.beginPresentation()
         defer { analyticsPresentation.end() }
 
@@ -517,16 +501,14 @@ private final class PreviewSenderSession {
         self.chat = chat
         draft = ChatInteraction(chatLocation: chat.chatLocation, context: context)
         suggestions = InputContextHelper(chatInteraction: draft)
-        self.resolvedTheme = presentation ?? theme
+        resolvedTheme = args.native("presentation") ?? theme
         self.analyticsContext = resolvedAnalytics
-        self.storyAttachment = storyAttachment
-        self.chatComposer = chatComposer
-        self.appFile = appFile
-        self.asMedia = appFile != nil ? true : asMedia
-        self.caption = appFile != nil ? nil : caption
-        self.restored = restored
-        self.attachments = restored?.attachments ?? PreviewSenderAttachments(appFile != nil ? [] : urls, state: .init(mode: .file))
-        self.emojies = AppActions.perform(.previewSenderMakeEmojies, context, presentation ?? theme) ?? nil
+        (storyAttachment, chatComposer) = (args.state["storyAttachment"]?.isTruthy == true, args.state["chatComposer"]?.isTruthy == true)
+        let appFile: TelegramMediaFile? = args.native("appFile"), restored: UnsentAttachments? = args.native("restored"), caption: Updated_ChatTextInputState? = args.native("caption")
+        (self.appFile, self.restored, self.caption) = (appFile, restored, appFile == nil ? caption?.textInputState() : nil)
+        asMedia = appFile != nil || args.state["asMedia"]?.isTruthy ?? true
+        attachments = restored?.attachments ?? PreviewSenderAttachments(appFile == nil ? args.native("urls") ?? [] : [], state: .init(mode: .file))
+        emojies = AppActions.perform(.previewSenderMakeEmojies, context, resolvedTheme) ?? nil
         let captionSize = CGSize(width: 202, height: 34)
         self.textView = InputEditingSession(size: captionSize)
 
@@ -608,16 +590,6 @@ private final class PreviewSenderSession {
         let kept = DispatchGroup()
         UnsentAttachments.storing.async(group: kept) { [chat] in unsent.store(in: chat.chatLocation, chat.context.engine.resources) }
         return kept
-    }
-
-    func registerRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        rowControls[key] = Weak(control)
-    }
-
-    func unregisterRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        if rowControls[key]?.value === control {
-            rowControls.removeValue(forKey: key)
-        }
     }
 
     lazy var images = LoomChainedImageSource(.prefix("previewRendering:"), fallback: (context as? LoomUIContextProviding)?.loomImages) { [weak self] name, _, _, _, update in
@@ -1298,11 +1270,6 @@ private final class PreviewSenderSession {
         if updateCustomPreview(url.path, nil) { analyticsMediaJourney?.step(.removeCover) }
     }
 
-    func openPrimaryEditor() {
-        guard let url = _urls.first else { return }
-        runEditor(url, paint: false)
-    }
-
     private func runEditor(_ url: URL, paint: Bool) {
         guard !pendingActions.isClosed, !sent else { return }
         guard !renderWait.isRendering else { return Platform.current.sounds.beep() }
@@ -1315,7 +1282,7 @@ private final class PreviewSenderSession {
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
-        let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
+        let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.originalUrl($0) } ?? url
         let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
             subscriber.putNext(isolatedEditorImage(contentsOf: originalUrl))
             subscriber.putCompletion()
@@ -1373,7 +1340,7 @@ private final class PreviewSenderSession {
                     },
                     retryEditing: edit.retryEditing
                 )
-                guard let editor = PreviewSenderImageEditorHooks.shared.paint(request) else { return }
+                guard let editor = PreviewSenderImageEditorHooks.paint(request) else { return }
                 self.analyticsMediaJourney?.step(.openEditor)
                 LoomScreens.present(editor, for: self.context.window, style: .alert)
             } else {
@@ -1434,7 +1401,7 @@ private final class PreviewSenderSession {
             }
             self.analyticsMediaJourney?.step(.applyEditor)
         }
-        guard let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
+        guard let editor = PreviewSenderImageEditorHooks.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
             edit.discard()
             return
         }
@@ -1486,7 +1453,7 @@ private final class PreviewSenderSession {
                 self?.setMessageEffect(effect.flatMap { $0 == current?.effect ? nil : ChatInterfaceMessageEffect(effect: $0, fromRect: fromRect) })
             }
 
-            let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(self.context, self.chat.peerId, reactions, current, self.resolvedTheme, effectsTitle, openPremium, updateEffect)
+            let panel = PreviewSenderChatHooks.makeMessageEffectsPanel(self.context, self.chat.peerId, reactions, current, self.resolvedTheme, effectsTitle, openPremium, updateEffect)
 
             LoomMenuHost.present(items, event: triggerEvent, for: anchorControl, topWindow: showEffects ? panel : nil, bottomAnchor: anchorId != "actionsButton")
         })
@@ -1724,19 +1691,17 @@ private final class PreviewSenderSession {
             return false
         }
         let original = state.inputText
-        agentCaptionToken += 1
-        let token = agentCaptionToken
         let disposable = MetaDisposable()
         var glow: (any PreviewSenderAgentGlowHost)?
         if let view = loomView, let box = view.element(id: "composerBox") {
             let rect = view.rect(of: box)
             if rect.width > 0, rect.height > 0 {
-                glow = PreviewSenderChatHooks.shared.makeAgentGlow(view, rect, min(18, rect.height / 2))
+                glow = PreviewSenderChatHooks.makeAgentGlow(view, rect, min(18, rect.height / 2))
             }
         }
-        agentCaption = (token, disposable, glow)
-        disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
-            guard let self, let pending = self.agentCaption, pending.token == token else { return }
+        agentCaption = (disposable, glow)
+        disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak disposable] text in
+            guard let self, let pending = self.agentCaption, pending.disposable === disposable else { return }
             self.agentCaption = nil
             pending.glow?.finish()
             guard self.textView.interactions.presentation.textInputState().inputText == original else { return }
@@ -2003,9 +1968,12 @@ private final class PreviewSenderSession {
             $0.value.slowMode == $1.value.slowMode && $0.value.sendPaidMessageStars == $1.value.sendPaidMessageStars
                 && $0.value.effectiveInput == $1.value.effectiveInput
         }) |> deliverOnMainQueue).start(next: { [weak self] update in
-            let old = oldChat, new = update.value
+            guard let self else { return }
+            let old = oldChat, new = update.value, changedSlowMode = new.slowMode != old.slowMode
             oldChat = new
-            self?.applySendRestrictions(slowModeChanged: new.slowMode != old.slowMode, paidStarsChanged: new.sendPaidMessageStars != old.sendPaidMessageStars, effectiveInputChanged: new.effectiveInput != old.effectiveInput)
+            if changedSlowMode, appFile == nil { updateAttachments { _ in false } }
+            if changedSlowMode || new.sendPaidMessageStars != old.sendPaidMessageStars { publishStateIfReady() }
+            if new.effectiveInput != old.effectiveInput { captionControl?.requestCaretReveal() }
         }))
     }
 
@@ -2021,19 +1989,6 @@ private final class PreviewSenderSession {
             publishStateIfReady()
         }
         if input != oldInput {
-            captionControl?.requestCaretReveal()
-        }
-    }
-
-    private func applySendRestrictions(slowModeChanged: Bool, paidStarsChanged: Bool, effectiveInputChanged: Bool) {
-        if slowModeChanged {
-            if appFile == nil { updateAttachments { _ in false } }
-            publishStateIfReady()
-        }
-        if paidStarsChanged {
-            publishStateIfReady()
-        }
-        if effectiveInputChanged {
             captionControl?.requestCaretReveal()
         }
     }
@@ -2101,15 +2056,9 @@ private final class PreviewSenderSession {
         suggestions.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
     }
 
-    func setCaptionPlaceholder(_ placeholder: String) {
-        if textView.placeholder != placeholder {
-            textView.placeholder = placeholder
-        }
-    }
-
     func apply(_ command: LoomAttachmentCommand, _ call: LoomCall) {
         switch command {
-        case let .setCaptionPlaceholder(text): setCaptionPlaceholder(text)
+        case let .setCaptionPlaceholder(text): if textView.placeholder != text { textView.placeholder = text }
         case let .flyMessageEffect(event, id): flyEffect(event: event, id: id, call: call)
         case let .setAttachmentMode(mode): setMode(mode)
         case let .groupAttachments(group): setCollage(group)
@@ -2132,7 +2081,7 @@ private final class PreviewSenderSession {
         case .priceAttachments: togglePaid()
         case .editVideoCover: editVideoCover()
         case .removeVideoCover: removeVideoCover()
-        case .editFirstAttachment: openPrimaryEditor()
+        case .editFirstAttachment: if let url = _urls.first { runEditor(url, paint: false) }
         case let .moveAttachment(from, to):
             guard let fromIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == from }),
                   let toIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == to }) else { return }
@@ -2237,12 +2186,8 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
 
     public init?(_ args: LoomScreenArguments) {
         guard let chat: ChatInteraction = args.native("interaction") else { return nil }
-        let presentation: TelegramPresentationTheme? = args.native("presentation")
-        let caption: Updated_ChatTextInputState? = args.native("caption")
-        session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chat: chat,
-            asMedia: args.state["asMedia"]?.isTruthy ?? true, caption: caption?.textInputState(), presentation: presentation,
-            analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true, restored: args.native("restored"))
-        environment = presentation.flatMap { InputDataUIHooks.loomEnvironment($0) }
+        session = PreviewSenderSession(args, chat: chat)
+        environment = (args.native("presentation") as TelegramPresentationTheme?).flatMap { InputDataUIHooks.loomEnvironment($0) }
     }
 
     public static func validated(_ preview: LoomScreenModal?, journey: AnalyticsMediaJourney?, validate: @escaping () -> Bool) -> LoomScreenModal? {

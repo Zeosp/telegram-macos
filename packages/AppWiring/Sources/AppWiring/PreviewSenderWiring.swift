@@ -22,11 +22,10 @@ extension ChatLoomAttachmentPreview: @retroactive PreviewSenderMediaContentViewH
     }
 }
 
-func previewSenderChatHooks() -> PreviewSenderChatHooks {
-    var hooks = PreviewSenderChatHooks()
-    hooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0._asMedia())) }
-    hooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0._asMedia()).rawValue }
-    hooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
+func installPreviewSenderChat() {
+    PreviewSenderChatHooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0._asMedia())) }
+    PreviewSenderChatHooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0._asMedia()).rawValue }
+    PreviewSenderChatHooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
         let selected = current.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0.effect.effectSticker.fileId.id), style: .transparent)] } ?? []
         let reveal: (StickerFrameSource) -> Void = { view in
             ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: { sticker, fromRect in
@@ -37,10 +36,9 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
         return ContextAddReactionsListView.messageEffectsPanel(context: context, effects: reactions, selected: current?.effect.effectSticker.fileId.id,
             title: aboveText, presentation: resolvedTheme, openPremium: openPremium, reveal: reveal, update: updateEffect)
     }
-    hooks.makeAgentGlow = { host, rect, cornerRadius in
+    PreviewSenderChatHooks.makeAgentGlow = { host, rect, cornerRadius in
         InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: $0) }
     }
-    return hooks
 }
 
 func installPreviewSenderAppActions() {

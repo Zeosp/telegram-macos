@@ -65,7 +65,7 @@ final class SendWindowWiringTests: WiringTestCase {
     func testTheEffectHintFitsWithoutRecentEffects() throws {
         let context = try start()
         func size(_ title: String) throws -> CGSize {
-            try XCTUnwrap(PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, context.peerId, [], nil, theme, title, {}, { _, _ in })).frame.size
+            try XCTUnwrap(PreviewSenderChatHooks.makeMessageEffectsPanel(context, context.peerId, [], nil, theme, title, {}, { _, _ in })).frame.size
         }
         let short = try size("Add"), full = try size("Add an animation effect")
         XCTAssertGreaterThan(full.width, short.width)
@@ -236,22 +236,20 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     func testAnEditedVideoOutlivesEveryPressAfterSendAndGoesInAZip() throws {
-        let context = try start(), usual = PreviewSenderImageEditorHooks.shared
+        let context = try start(), usual = PreviewSenderImageEditorHooks.editVideo
         setMimeTypesFileURL(URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/data/mime-types.txt").standardized)
         defer { setMimeTypesFileURL(nil) }
-        defer { PreviewSenderImageEditorHooks.install(usual) }
+        defer { PreviewSenderImageEditorHooks.editVideo = usual }
         let archive = Value.string("archive")
         for (isZip, last, choice) in [(false, "optionPicked", archive), (false, "delete", nil), (true, nil, nil)] as [(Bool, String?, Value?)] {
             let video = try file("clip.mp4"), film = try file("cut.mp4"), note = try file("note.txt")
             let info = PendingVideoRenderInfo(duration: 1, dimensions: CGSize(width: 16, height: 16), hasAudio: false, frame: { nil })
             PendingVideoRenders.shared.add(path: film.path, info: info, rendering: isZip ? .single(.completed(true)) : .never())
             defer { PendingVideoRenders.shared.cancel(path: film.path) }
-            var hooks = usual
-            hooks.editVideo = { _, _, _, _, _, apply in
+            PreviewSenderImageEditorHooks.editVideo = { _, _, _, _, _, apply in
                 apply(film, "cut")
                 return nil
             }
-            PreviewSenderImageEditorHooks.install(hooks)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), earlier = sentMedia
             var modal: LoomScreenModal? = try open(chat, ["urls": [video, note]])
             func press(_ event: String, _ choice: Value? = nil) {
@@ -278,7 +276,7 @@ final class SendWindowWiringTests: WiringTestCase {
 
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {
         let context = try start(), photo = URL(fileURLWithPath: "/photo.jpg"), edited = OpaqueEditedImageData(EditedImageData(originalUrl: photo))
-        XCTAssertEqual(PreviewSenderImageEditorHooks.shared.originalUrl(edited), photo)
+        XCTAssertEqual(PreviewSenderImageEditorHooks.originalUrl(edited), photo)
         XCTAssertNotNil(AppActions.perform(.imageCanvasMakeStickerPicker, context, false) ?? nil)
         let panel = EntertainmentPanel.screen(context: context, mode: .stories, presentation: darkAppearance), emoji = LoomScreens.controller("entertainment.emojies", context: context, native: ["presentation": darkAppearance])
         XCTAssertEqual(((EntertainmentPanel.binding(panel)?.pages ?? []) + [panel, emoji].map { $0 as? LoomScreenController }).map { $0?.presentationOverride === darkAppearance }, Array(repeating: true, count: 5))

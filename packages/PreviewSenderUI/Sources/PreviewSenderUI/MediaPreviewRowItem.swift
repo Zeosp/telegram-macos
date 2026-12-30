@@ -39,7 +39,7 @@ final class MediaPreviewRowItem: PreviewSenderItem {
         let file = media.previewFile
         let dimensions = media.previewImage.flatMap { largestImageRepresentation($0.representations)?.dimensions } ?? file?.dimensions
         var facts = PreviewSenderFacts()
-        facts.kind = PreviewSenderChatHooks.shared.mediaContentIdentifier(media)
+        facts.kind = PreviewSenderChatHooks.mediaContentIdentifier(media)
         (facts.width, facts.pixelWidth, facts.pixelHeight, facts.maxHeight) = (initialSize.width, dimensions?.width, dimensions?.height, maxSingleHeight)
         (facts.interactive, facts.probablySticker, facts.image, facts.video) = (parameters.media.isInteractiveMedia, parameters.media.probablySticker, media.previewImage != nil, canEditPreviewVideo(media))
         (facts.preview, facts.deletable) = (previewName, delete != nil)
@@ -51,7 +51,7 @@ final class MediaPreviewRowItem: PreviewSenderItem {
     }
 
     func makeContent() -> (any PreviewSenderMediaContentViewHost)? {
-        PreviewSenderChatHooks.shared.makeMediaContentView(media, context)
+        PreviewSenderChatHooks.makeMediaContentView(media, context)
     }
 
     func update(_ content: any PreviewSenderMediaContentViewHost, size: CGSize, thumbnail: Bool = false) {

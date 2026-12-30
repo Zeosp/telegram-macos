@@ -32,20 +32,10 @@ public struct PreviewSenderPaintRequest {
     public let retryEditing: () -> Bool
 }
 
-public struct PreviewSenderImageEditorHooks {
-    public var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
-    public var paint: (PreviewSenderPaintRequest) -> LoomScreenModal? = { _ in nil }
-    public var editVideo: (any AccountContextProtocol, URL, Any?, AnalyticsContext, @escaping () -> Void, @escaping (URL, Any?) -> Void) -> LoomScreenModal? = { _, _, _, _, _, _ in nil }
-
-    public init() {}
-
-    private static var _shared: PreviewSenderImageEditorHooks?
-    public static var shared: PreviewSenderImageEditorHooks { _shared ?? PreviewSenderImageEditorHooks() }
-
-    public static func install(_ hooks: PreviewSenderImageEditorHooks) {
-        assert(Thread.isMainThread, "PreviewSenderImageEditorHooks.install must be called on the main thread")
-        _shared = hooks
-    }
+public enum PreviewSenderImageEditorHooks {
+    public static var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
+    public static var paint: (PreviewSenderPaintRequest) -> LoomScreenModal? = { _ in nil }
+    public static var editVideo: (any AccountContextProtocol, URL, Any?, AnalyticsContext, @escaping () -> Void, @escaping (URL, Any?) -> Void) -> LoomScreenModal? = { _, _, _, _, _, _ in nil }
 }
 
 public struct PreviewSenderEmojies {
@@ -67,21 +57,11 @@ public protocol PreviewSenderMediaContentViewHost: AnyObject {
     func update(with media: EngineMedia, size: NSSize, parameters: ChatMediaLayoutParameters?)
 }
 
-public struct PreviewSenderChatHooks {
-    public var makeMediaContentView: (EngineMedia, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
-    public var mediaContentIdentifier: (EngineMedia) -> String = { _ in "" }
-    public var makeMessageEffectsPanel: (any AccountContextProtocol, EnginePeer.Id, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
-    public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
-
-    public init() {}
-
-    private static var _shared: PreviewSenderChatHooks?
-    public static var shared: PreviewSenderChatHooks { _shared ?? PreviewSenderChatHooks() }
-
-    public static func install(_ hooks: PreviewSenderChatHooks) {
-        assert(Thread.isMainThread, "PreviewSenderChatHooks.install must be called on the main thread")
-        _shared = hooks
-    }
+public enum PreviewSenderChatHooks {
+    public static var makeMediaContentView: (EngineMedia, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
+    public static var mediaContentIdentifier: (EngineMedia) -> String = { _ in "" }
+    public static var makeMessageEffectsPanel: (any AccountContextProtocol, EnginePeer.Id, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
+    public static var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
 }
 
 public extension AppAction {

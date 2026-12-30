@@ -6,14 +6,12 @@ import InputDataUI
 import PreviewSenderUI
 import SwiftSignalKit
 
-func previewSenderEditorHooks() -> PreviewSenderImageEditorHooks {
-    var hooks = PreviewSenderImageEditorHooks()
-    hooks.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
-    hooks.paint = makePreviewPaintEditor
-    hooks.editVideo = { context, url, edited, analytics, cancelled, completion in
+func installPreviewSenderEditors() {
+    PreviewSenderImageEditorHooks.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
+    PreviewSenderImageEditorHooks.paint = makePreviewPaintEditor
+    PreviewSenderImageEditorHooks.editVideo = { context, url, edited, analytics, cancelled, completion in
         makeVideoEditor(context: context, url: url, edited: edited as? EditedVideoData, analytics: analytics, onCancelled: cancelled, completion: completion)
     }
-    return hooks
 }
 
 private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> LoomScreenModal? {

@@ -74,8 +74,8 @@ public extension AppHooks {
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         CommunityLoomScreens.register()
-        PreviewSenderChatHooks.install(previewSenderChatHooks())
-        PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
+        installPreviewSenderChat()
+        installPreviewSenderEditors()
         installPreviewSenderAppActions()
         PollResultsHooks.agentRewrite = { ChatAgentHooks.transformInAccount?($0, $1, .poll, $2) }
         PollResultsHooks.agentGlow = { host, rect, radius in
