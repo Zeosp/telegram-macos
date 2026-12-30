@@ -23,9 +23,9 @@ extension ChatLoomAttachmentPreview: @retroactive PreviewSenderMediaContentViewH
 }
 
 func installPreviewSenderChat() {
-    PreviewSenderChatHooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0._asMedia())) }
-    PreviewSenderChatHooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0._asMedia()).rawValue }
-    PreviewSenderChatHooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
+    PreviewSenderChatHooks.shared.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0._asMedia())) }
+    PreviewSenderChatHooks.shared.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0._asMedia()).rawValue }
+    PreviewSenderChatHooks.shared.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
         let selected = current.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0.effect.effectSticker.fileId.id), style: .transparent)] } ?? []
         let reveal: (StickerFrameSource) -> Void = { view in
             ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: { sticker, fromRect in
@@ -36,7 +36,7 @@ func installPreviewSenderChat() {
         return ContextAddReactionsListView.messageEffectsPanel(context: context, effects: reactions, selected: current?.effect.effectSticker.fileId.id,
             title: aboveText, presentation: resolvedTheme, openPremium: openPremium, reveal: reveal, update: updateEffect)
     }
-    PreviewSenderChatHooks.makeAgentGlow = { host, rect, cornerRadius in
+    PreviewSenderChatHooks.shared.makeAgentGlow = { host, rect, cornerRadius in
         InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: $0) }
     }
 }

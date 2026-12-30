@@ -31,7 +31,7 @@ struct UnsentAttachments: Codable {
         .init("unsent-attachments_\(chat.peerId.toInt64())_\(chat.threadId ?? 0)")
     }
 
-    private static func all(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> [Self] {
+    static func all(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> [Self] {
         resources.completedResourceStoragePath(id: place(chat)).flatMap {
             EngineMediaResource.ResourceData(path: $0, availableSize: 0, isComplete: true).read()
         }.flatMap { try? PropertyListDecoder().decode([Self].self, from: $0) } ?? []
@@ -51,8 +51,6 @@ struct UnsentAttachments: Codable {
         guard Self.write(Self.all(in: chat, resources) + [self], in: chat, resources) else { return false }
         return copies.reduce(true) { resources.copyResourceData(id: .init($1.value.id), fromTempPath: $1.key, synchronous: true) && $0 }
     }
-
-    static func last(in chat: ChatLocation, _ resources: TelegramEngine.Resources) -> Self? { all(in: chat, resources).last }
 
     mutating func unpack(_ resources: TelegramEngine.Resources) {
         for url in attachments.urls {

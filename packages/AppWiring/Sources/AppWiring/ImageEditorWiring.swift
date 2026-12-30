@@ -7,9 +7,9 @@ import PreviewSenderUI
 import SwiftSignalKit
 
 func installPreviewSenderEditors() {
-    PreviewSenderImageEditorHooks.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
-    PreviewSenderImageEditorHooks.paint = makePreviewPaintEditor
-    PreviewSenderImageEditorHooks.editVideo = { context, url, edited, analytics, cancelled, completion in
+    PreviewSenderImageEditorHooks.shared.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
+    PreviewSenderImageEditorHooks.shared.paint = makePreviewPaintEditor
+    PreviewSenderImageEditorHooks.shared.editVideo = { context, url, edited, analytics, cancelled, completion in
         makeVideoEditor(context: context, url: url, edited: edited as? EditedVideoData, analytics: analytics, onCancelled: cancelled, completion: completion)
     }
 }

@@ -1281,7 +1281,7 @@ private final class PreviewSenderSession {
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
-        let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.originalUrl($0) } ?? url
+        let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
         let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
             subscriber.putNext(isolatedEditorImage(contentsOf: originalUrl))
             subscriber.putCompletion()
@@ -1339,7 +1339,7 @@ private final class PreviewSenderSession {
                     },
                     retryEditing: edit.retryEditing
                 )
-                guard let editor = PreviewSenderImageEditorHooks.paint(request) else { return }
+                guard let editor = PreviewSenderImageEditorHooks.shared.paint(request) else { return }
                 self.analyticsMediaJourney?.step(.openEditor)
                 LoomScreens.present(editor, for: self.context.window, style: .alert)
             } else {
@@ -1400,7 +1400,7 @@ private final class PreviewSenderSession {
             }
             self.analyticsMediaJourney?.step(.applyEditor)
         }
-        guard let editor = PreviewSenderImageEditorHooks.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
+        guard let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
             edit.discard()
             return
         }
@@ -1452,7 +1452,7 @@ private final class PreviewSenderSession {
                 self?.setMessageEffect(effect.flatMap { $0 == current?.effect ? nil : ChatInterfaceMessageEffect(effect: $0, fromRect: fromRect) })
             }
 
-            let panel = PreviewSenderChatHooks.makeMessageEffectsPanel(self.context, self.chat.peerId, reactions, current, self.resolvedTheme, effectsTitle, openPremium, updateEffect)
+            let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(self.context, self.chat.peerId, reactions, current, self.resolvedTheme, effectsTitle, openPremium, updateEffect)
 
             LoomMenuHost.present(items, event: triggerEvent, for: anchorControl, topWindow: showEffects ? panel : nil, bottomAnchor: anchorId != "actionsButton")
         })
@@ -1695,7 +1695,7 @@ private final class PreviewSenderSession {
         if let view = loomView, let box = view.element(id: "composerBox") {
             let rect = view.rect(of: box)
             if rect.width > 0, rect.height > 0 {
-                glow = PreviewSenderChatHooks.makeAgentGlow(view, rect, min(18, rect.height / 2))
+                glow = PreviewSenderChatHooks.shared.makeAgentGlow(view, rect, min(18, rect.height / 2))
             }
         }
         agentCaption = (disposable, glow)
@@ -2217,7 +2217,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
     public static func restore(in chat: ChatInteraction) {
         let location = chat.chatLocation, resources = chat.context.engine.resources
         UnsentAttachments.storing.async { [weak chat] in
-            guard var unsent = UnsentAttachments.last(in: location, resources) else { return }
+            guard var unsent = UnsentAttachments.all(in: location, resources).last else { return }
             unsent.unpack(resources)
             _ = (pickedFiles(unsent.attachments.urls) |> deliverOnMainQueue).start(next: { files in
                 guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil else { return unsent.discardUnpacked() }

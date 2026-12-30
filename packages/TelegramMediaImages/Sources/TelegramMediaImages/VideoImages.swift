@@ -13,11 +13,10 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
     let resources = TelegramEngine(account: account).resources
     let representation: EngineMediaResourceRepresentation = CachedScaledVideoFirstFrameRepresentation(size: CGSize(width: 160.0, height: 160.0))
     let resource = fileReference.media.resource
-    let fetchedFullSize = resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: false, attemptSynchronously: synchronousLoad) |> map { $0.mediaResourceData }
-    
-    let maybeFullSize = resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: false, fetch: false, attemptSynchronously: synchronousLoad) |> map { $0.mediaResourceData }
-    
-    return maybeFullSize
+    let firstFrame = { (fetch: Bool) in
+        resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: false, fetch: fetch, attemptSynchronously: synchronousLoad) |> map { $0.mediaResourceData }
+    }
+    return firstFrame(false)
         |> take(1)
         |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
             if maybeData.complete {
@@ -52,7 +51,7 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
                     }
                 }
                 
-                let fullSizeData = fetchedFullSize
+                let fullSizeData = firstFrame(true)
                     |> map { next -> ImageRenderData in
                         let data = next.size == 0 ? nil : next.read()
                         return ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: data, complete: next.complete))
