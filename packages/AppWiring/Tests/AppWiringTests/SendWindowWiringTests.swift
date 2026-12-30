@@ -34,11 +34,11 @@ final class SendWindowWiringTests: WiringTestCase {
         return try account()
     }
 
-    private func open(_ chat: ChatInteraction, _ native: [String: Any]) throws -> LoomScreenModal {
+    private func open(_ chat: ChatInteraction, _ native: [String: Any], inChat: Bool = false) throws -> LoomScreenModal {
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         AppData.install(libraries, backend: AppData.backend { nil })
         chat.sendMedias = { [weak self] media, _, _, _, _, _, _, _, _ in self?.sentMedia += media.count }
-        let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: chat.context, state: ["asMedia": false], native: native.merging(["interaction": chat]) { $1 }))
+        let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: chat.context, state: ["asMedia": false, "chatComposer": .bool(inChat)], native: native.merging(["interaction": chat]) { $1 }))
         modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
         LoomScreens.present(modal, for: window)
         if let files = native["urls"] as? [URL] { waitUntil("the window has its files") { session("mediaCount", modal) == .int(files.count) } }
@@ -119,7 +119,7 @@ final class SendWindowWiringTests: WiringTestCase {
         }
         for (isSent, isCut) in [(false, false), (true, false), (false, true)] {
             try Data([2]).write(to: pasted)
-            let again = try restarted(open(chat, ["urls": [note, pasted], "caption": Updated_ChatTextInputState(string: "caption")]), losing: isCut)
+            let again = try restarted(open(chat, ["urls": [note, pasted], "caption": Updated_ChatTextInputState(string: "caption")], inChat: true), losing: isCut)
             waitUntil("the files are in the window") { session("mediaCount", again) == .int(isCut ? 1 : 2) && session("captionLength", again) == .int(7) }
             XCTAssertEqual(shown.contains("tg_image_4000000007.png"), isCut)
             XCTAssertEqual([session("mode", again), session("hasChanges", again)], [.string("file"), .bool(true)])
