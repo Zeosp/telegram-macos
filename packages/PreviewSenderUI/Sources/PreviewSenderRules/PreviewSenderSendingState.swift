@@ -1,7 +1,7 @@
 import Foundation
 
-public struct PreviewSenderSendingState: Equatable {
-    public enum Mode: String {
+public struct PreviewSenderSendingState: Equatable, Codable {
+    public enum Mode: String, Codable {
         case media, file, archive
     }
 

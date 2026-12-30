@@ -634,8 +634,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
         let keepsRecording = !AppQuit.isAgreed && chatInteraction.storesDraft
         let recording = keepsRecording ? chatInteraction.presentation.recordingState?.keep(in: chatLocation, context: context) : nil
+        let files = keepsRecording ? ChatUIHooks.keepSendWindow(chatInteraction) : nil
         chatInteraction.saveState(scrollState: immediateScrollState(), until: deadline)
-        _ = recording?.wait(timeout: deadline)
+        [recording, files].forEach { _ = $0?.wait(timeout: deadline) }
     }
 
     private func setVisibleRefreshActive(_ isActive: Bool) {

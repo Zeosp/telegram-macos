@@ -65,6 +65,8 @@ public enum ChatUIHooks {
     public static var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
     public static var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
+    public static var keepSendWindow: (ChatInteraction) -> DispatchGroup? = { _ in nil }
+    public static var restoreSendWindow: (ChatInteraction) -> Void = { _ in }
     public static var requestOrJoinGroupCall: (any AccountContextProtocol, EnginePeer.Id?, EnginePeer.Id, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<Void, NoError> = { _, _, _, _, _, _, _ in .complete() }
     public static var createVoiceChat: (any AccountContextProtocol, EnginePeer.Id, Bool) -> Void = { _, _, _ in }
     public static var getGroupCallPanelData: (any AccountContextProtocol, EnginePeer.Id) -> Signal<GroupCallPanelData?, NoError> = { _, _ in .single(nil) }

@@ -387,6 +387,7 @@ private final class PreviewSenderSession {
     private(set) var appFile: TelegramMediaFile?
     let asMedia: Bool
     let caption: ChatTextInputState?
+    private let restored: UnsentAttachments?
     let emojies: PreviewSenderEmojies?
     var emoji: LoomScreenHost? { emojies?.controller }
     let textView: InputEditingSession
@@ -504,7 +505,8 @@ private final class PreviewSenderSession {
         presentation: TelegramPresentationTheme?,
         analyticsContext: AnalyticsContext?,
         storyAttachment: Bool = false,
-        chatComposer: Bool = false
+        chatComposer: Bool = false,
+        restored: UnsentAttachments? = nil
     ) {
         let resolvedAnalytics = chat.captureAnalyticsContext(inherited: analyticsContext ?? chat.captureAnalyticsContext())
         let analyticsPresentation = resolvedAnalytics.beginPresentation()
@@ -522,7 +524,8 @@ private final class PreviewSenderSession {
         self.appFile = appFile
         self.asMedia = appFile != nil ? true : asMedia
         self.caption = appFile != nil ? nil : caption
-        self.attachments = PreviewSenderAttachments(appFile != nil ? [] : urls, state: .init(mode: .file))
+        self.restored = restored
+        self.attachments = restored?.attachments ?? PreviewSenderAttachments(appFile != nil ? [] : urls, state: .init(mode: .file))
         self.emojies = AppActions.perform(.previewSenderMakeEmojies, context, presentation ?? theme) ?? nil
         let captionSize = CGSize(width: 202, height: 34)
         self.textView = InputEditingSession(size: captionSize)
@@ -557,6 +560,7 @@ private final class PreviewSenderSession {
             mediaPreparationQueues.forEach { $0.isSuspended = false }
             LoomPopovers.closeAll(in: InputDataUIHooks.mainWindow())
             analyticsMediaJourney?.previewShown()
+            if let restored { UnsentAttachments.storing.async { [chat] in restored.forget(in: chat.chatLocation, chat.context.engine.resources) } }
         }
         if let view = modal.screen.loomView {
             attachLoomView(view)
@@ -591,6 +595,19 @@ private final class PreviewSenderSession {
 
     private var lostSource: [Value] {
         ["sourceInvalid", .bool(chat.presentation.isTopicMode && chat.presentation.threadInfo == nil)]
+    }
+
+    func keep() -> DispatchGroup? {
+        guard chatComposer, appFile == nil, !sent, !cleanedUp, !_urls.isEmpty, chat.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+        var attachments = attachments
+        for url in _urls {
+            guard let source = PendingVideoRenders.shared.info(for: url.path)?.source else { continue }
+            _ = attachments.edit(url, into: URL(fileURLWithPath: source), keepsPreview: true)
+        }
+        var unsent = UnsentAttachments(attachments, caption: temporaryInputState == nil ? textView.interactions.presentation.textInputState() : nil)
+        let kept = DispatchGroup()
+        UnsentAttachments.storing.async(group: kept) { [chat] in unsent.store(in: chat.chatLocation, chat.context.engine.resources) }
+        return kept
     }
 
     func registerRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
@@ -850,7 +867,7 @@ private final class PreviewSenderSession {
 
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
-            guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: self.canCollage,
+            guard let state = self.restored != nil ? self.sendingState : self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: self.canCollage,
                 wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
             self.sendingState = state
             self.submitMediaRequest()
@@ -2224,7 +2241,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         let caption: Updated_ChatTextInputState? = args.native("caption")
         session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chat: chat,
             asMedia: args.state["asMedia"]?.isTruthy ?? true, caption: caption?.textInputState(), presentation: presentation,
-            analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true)
+            analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true, restored: args.native("restored"))
         environment = presentation.flatMap { InputDataUIHooks.loomEnvironment($0) }
     }
 
@@ -2236,9 +2253,32 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
     }
 
     public static func add(_ urls: [URL], toWindowOf chat: ChatInteraction) -> Bool {
-        guard let open = LoomModals.controllers(in: chat.context.window).lazy.compactMap({ session(for: $0) }).first(where: { $0.chat === chat && !$0.sent }) else { return false }
+        guard let open = open(in: chat) else { return false }
         open.insertAdditionUrls(urls, route: .addPaste)
         return true
+    }
+
+    private static func open(in chat: ChatInteraction) -> PreviewSenderSession? {
+        LoomModals.controllers(in: chat.context.window).lazy.compactMap { session(for: $0) }.first { $0.chat === chat && !$0.sent }
+    }
+
+    public static func keep(in chat: ChatInteraction) -> DispatchGroup? { open(in: chat)?.keep() }
+
+    public static func restore(in chat: ChatInteraction) {
+        let location = chat.chatLocation, resources = chat.context.engine.resources
+        UnsentAttachments.storing.async { [weak chat] in
+            guard var unsent = UnsentAttachments.last(in: location, resources) else { return }
+            unsent.unpack(resources)
+            _ = (pickedFiles(unsent.attachments.urls) |> deliverOnMainQueue).start(next: { files in
+                guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil else { return unsent.discardUnpacked() }
+                let refused = zip(unsent.attachments.urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
+                for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: chat.context.window) }
+                unsent.remove(refused.map(\.url))
+                guard !unsent.attachments.urls.isEmpty else { return UnsentAttachments.storing.async { unsent.forget(in: location, resources) } }
+                LoomScreens.present("media.preview_sender", context: chat.context, state: ["chatComposer": true],
+                    native: ["interaction": chat, "caption": unsent.caption as Any, "restored": unsent])
+            })
+        }
     }
 
     public static func attachJourney(_ journey: AnalyticsMediaJourney, to controller: AnyObject) {

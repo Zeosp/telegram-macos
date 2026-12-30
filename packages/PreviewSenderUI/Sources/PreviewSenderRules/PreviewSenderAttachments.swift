@@ -1,6 +1,8 @@
 import Foundation
 
-public struct PreviewSenderAttachments {
+public struct PreviewSenderAttachments: Codable {
+    private enum CodingKeys: CodingKey { case urls, previews, names, state }
+
     public struct Request: Equatable {
         public let urls: [URL], state: PreviewSenderSendingState, previews: [String: String], names: [String: String]
         fileprivate var revision = 0
@@ -13,7 +15,7 @@ public struct PreviewSenderAttachments {
     public private(set) var names: [String: String] = [:]
     public var state: PreviewSenderSendingState
     private var requested: Request?
-    private let opened: [URL]
+    private var opened: [URL] = []
 
     public init(_ urls: [URL], state: PreviewSenderSendingState) {
         opened = Self.unique(urls)

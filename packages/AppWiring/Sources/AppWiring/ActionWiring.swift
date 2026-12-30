@@ -46,6 +46,7 @@ public enum AppHooks {
             guard let preview = AttachmentComposer.validated(modal, journey: journey, validate: validate) else { return }
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
+        (ChatUIHooks.keepSendWindow, ChatUIHooks.restoreSendWindow) = (AttachmentComposer.keep, AttachmentComposer.restore)
         ChatUIHooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
         ChatUIHooks.showSingleStory = { StoryViewerLoomLibrary.showSingleStory(context: $0, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
         ChatUIHooks.addForumMembers = { selectForumMembers(context: $0, peerId: $1) }
