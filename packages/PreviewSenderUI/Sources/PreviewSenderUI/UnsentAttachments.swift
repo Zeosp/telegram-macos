@@ -74,8 +74,9 @@ struct UnsentAttachments: Codable {
 
     private func unpacked(_ path: String, _ resources: TelegramEngine.Resources) -> String? {
         guard let copy = copies[path], let stored = resources.completedResourceStoragePath(id: .init(copy.id)) else { return nil }
-        let name = (path as NSString).pathExtension
-        let file = NSTemporaryDirectory() + "tg_image_\(UInt64.random(in: 1 ... .max)).\(name.isEmpty ? "file" : name)"
+        let url = URL(fileURLWithPath: path), name = url.lastPathComponent, isOwn = name.hasPrefix("tg_"), folder = NSTemporaryDirectory() + (isOwn ? "" : UUID().uuidString + "/")
+        let file = folder + (isOwn ? "tg_image_\(UInt64.random(in: 1 ... .max)).\(url.pathExtension)" : name)
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         guard EngineMediaResource.ResourceData(path: stored, availableSize: 0, isComplete: true).export(to: file) else { return nil }
         guard loomReadStoredFileSize(file) == copy.size else {
             try? FileManager.default.removeItem(atPath: file)

@@ -62,9 +62,7 @@ final class PreviewSenderStateTests: XCTestCase {
     }
 
     func testAttachmentEditsStateMachineAndInvalidation() throws {
-        let edits = PreviewSenderAttachmentEdits()
-        let urlA = URL(fileURLWithPath: "/tmp/a.jpg")
-        let urlB = URL(fileURLWithPath: "/tmp/b.jpg")
+        let edits = PreviewSenderAttachmentEdits(), urlA = self.first, urlB = self.second
         edits.update([urlA, urlB])
         let key = edits.key(urlA)
         let first = try XCTUnwrap(edits.begin(for: urlA, urls: [urlA, urlB]))

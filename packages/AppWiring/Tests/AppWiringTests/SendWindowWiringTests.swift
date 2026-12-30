@@ -97,38 +97,38 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     func testTheFilesOfTheSendWindowComeBackAfterTheSystemEndsTheApp() throws {
-        let context = try start(), files = FileManager.default, note = try file("note.txt"), gone = try file("gone.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000007.png")
-        func kept() -> Int { ((try? files.contentsOfDirectory(atPath: context.account.postbox.mediaBox.basePath)) ?? []).filter { $0.hasPrefix("unsent-attachment") }.count }
+        let context = try start(), files = FileManager.default, folder = context.account.postbox.mediaBox.basePath + "/"
+        let note = try file("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000007.png")
         var chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), shown = ""
         LoomAsk.presentProvider = { [window] _, spec, _, _, _, _, _, _ in shown = LoomModals.controllers(in: window).isEmpty ? "under the window" : "\(spec)" }
-        func end(_ modal: LoomScreenModal) {
-            XCTAssertEqual(AttachmentComposer.keep(in: chat).wait(timeout: .now() + 10), .success)
+        func kept() -> [String] { ((try? files.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasPrefix("unsent-attachment") }.sorted() }
+        func close(_ modal: LoomScreenModal) {
             (modal.screen.host() as AttachmentComposer?)?.close()
             modal.close()
-            waitUntil("the pasted picture is gone with the app") { !files.fileExists(atPath: pasted.path) && LoomModals.controllers(in: window).isEmpty }
-            chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+            waitUntil("the window and the pasted picture are gone") { !files.fileExists(atPath: pasted.path) && LoomModals.controllers(in: window).isEmpty }
         }
-        func restored() -> LoomScreenModal? {
+        func restarted(_ modal: LoomScreenModal, losing isCut: Bool = false) throws -> LoomScreenModal {
+            XCTAssertEqual(AttachmentComposer.keep(in: chat).wait(timeout: .now() + 10), .success)
+            close(modal)
+            XCTAssertEqual(kept().count, 3)
+            if isCut { for name in kept().dropLast() { try files.removeItem(atPath: folder + name) } }
+            chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
             AttachmentComposer.restore(in: chat)
             waitUntil("the window is back") { !LoomModals.controllers(in: window).isEmpty }
-            return LoomModals.controllers(in: window).first as? LoomScreenModal
+            return try XCTUnwrap(LoomModals.controllers(in: window).first as? LoomScreenModal)
         }
-        for isSent in [false, true] {
+        for (isSent, isCut) in [(false, false), (true, false), (false, true)] {
             try Data([2]).write(to: pasted)
-            try Data([1]).write(to: gone)
-            end(try open(chat, ["urls": [note, pasted, gone], "caption": Updated_ChatTextInputState(string: "caption")]))
-            try files.removeItem(at: gone)
-            end(try XCTUnwrap(restored()))
-            let modal = try XCTUnwrap(restored())
-            waitUntil("both files are in the window") { session("mediaCount", modal) == .int(2) && session("captionLength", modal) == .int(7) }
-            XCTAssertTrue(shown.contains("gone.txt"))
-            XCTAssertEqual([session("mode", modal), session("hasChanges", modal)], [.string("file"), .bool(true)])
-            XCTAssertEqual(kept(), 2)
-            if isSent { modal.screen.loomView?.handle("send", [false, "", .null, "enter"]) }
-            waitUntil("the files are sent once") { sentMedia == (isSent ? 2 : 0) }
-            (modal.screen.host() as AttachmentComposer?)?.close()
-            modal.close()
-            waitUntil("nothing is left of the kept copy") { LoomModals.controllers(in: window).isEmpty && kept() == 0 }
+            let again = try restarted(open(chat, ["urls": [note, pasted], "caption": Updated_ChatTextInputState(string: "caption")]), losing: isCut)
+            waitUntil("the files are in the window") { session("mediaCount", again) == .int(isCut ? 1 : 2) && session("captionLength", again) == .int(7) }
+            XCTAssertEqual(shown.contains("tg_image_4000000007.png"), isCut)
+            XCTAssertEqual([session("mode", again), session("hasChanges", again)], [.string("file"), .bool(true)])
+            let last = isCut ? again : try restarted(again), earlier = sentMedia
+            waitUntil("the files are in the window once more") { session("mediaCount", last) == .int(isCut ? 1 : 2) }
+            if isSent { last.screen.loomView?.handle("send", [false, "", .null, "enter"]) }
+            waitUntil("the files are sent once") { sentMedia == earlier + (isSent ? 2 : 0) }
+            close(last)
+            waitUntil("nothing is left of the kept copy") { kept().isEmpty }
         }
     }
 
