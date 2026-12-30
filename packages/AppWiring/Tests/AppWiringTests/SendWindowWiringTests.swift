@@ -104,7 +104,7 @@ final class SendWindowWiringTests: WiringTestCase {
         func kept() -> [String] { ((try? files.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasPrefix("unsent-attachment") }.sorted() }
         func close(_ modal: LoomScreenModal) {
             (modal.screen.host() as AttachmentComposer?)?.close()
-            modal.close()
+            modal.closeDirectly()
             waitUntil("the window and the pasted picture are gone") { !files.fileExists(atPath: pasted.path) && LoomModals.controllers(in: window).isEmpty }
         }
         func restarted(_ modal: LoomScreenModal, losing isCut: Bool = false) throws -> LoomScreenModal {
@@ -112,16 +112,20 @@ final class SendWindowWiringTests: WiringTestCase {
             close(modal)
             XCTAssertEqual(kept().count, 3)
             if isCut { for name in kept().dropLast() { try files.removeItem(atPath: folder + name) } }
+            let send = chat.sendMedias
             chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+            chat.sendMedias = send
             AttachmentComposer.restore(in: chat)
             waitUntil("the window is back") { !LoomModals.controllers(in: window).isEmpty }
-            return try XCTUnwrap(LoomModals.controllers(in: window).first as? LoomScreenModal)
+            let modal = try XCTUnwrap(LoomModals.controllers(in: window).first as? LoomScreenModal)
+            modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
+            return modal
         }
         for (isSent, isCut) in [(false, false), (true, false), (false, true)] {
             try Data([2]).write(to: pasted)
             let again = try restarted(open(chat, ["urls": [note, pasted], "caption": Updated_ChatTextInputState(string: "caption")], inChat: true), losing: isCut)
             waitUntil("the files are in the window") { session("mediaCount", again) == .int(isCut ? 1 : 2) && session("captionLength", again) == .int(7) }
-            XCTAssertEqual(shown.contains("tg_image_4000000007.png"), isCut)
+            waitUntil("the lost picture is named above the window") { shown.contains("tg_image_4000000007.png") == isCut }
             XCTAssertEqual([session("mode", again), session("hasChanges", again)], [.string("file"), .bool(true)])
             let last = isCut ? again : try restarted(again), earlier = sentMedia
             waitUntil("the files are in the window once more") { session("mediaCount", last) == .int(isCut ? 1 : 2) }
