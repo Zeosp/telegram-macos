@@ -96,6 +96,42 @@ final class SendWindowWiringTests: WiringTestCase {
         waitUntil("the two others are gone") { pasted.map { FileManager.default.fileExists(atPath: $0.path) } == [true, false, false] }
     }
 
+    func testTheFilesOfTheSendWindowComeBackAfterTheSystemEndsTheApp() throws {
+        let context = try start(), files = FileManager.default, note = try file("note.txt"), gone = try file("gone.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000007.png")
+        let place = EngineMediaResource.Id("unsent-attachments_\(context.peerId.toInt64())_0"), resources = context.engine.resources
+        var chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), shown = ""
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in shown = "\(spec)" }
+        func end(_ modal: LoomScreenModal) {
+            XCTAssertEqual(AttachmentComposer.keep(in: chat)?.wait(timeout: .now() + 10), .success)
+            (modal.screen.host() as AttachmentComposer?)?.close()
+            modal.close()
+            waitUntil("the pasted picture is gone with the app") { !files.fileExists(atPath: pasted.path) && LoomModals.controllers(in: window).isEmpty }
+            chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+        }
+        func restored() -> LoomScreenModal? {
+            AttachmentComposer.restore(in: chat)
+            waitUntil("the window is back") { !LoomModals.controllers(in: window).isEmpty }
+            return LoomModals.controllers(in: window).first as? LoomScreenModal
+        }
+        for isSent in [false, true] {
+            try Data([2]).write(to: pasted)
+            try Data([1]).write(to: gone)
+            end(try open(chat, ["urls": [note, pasted, gone], "caption": Updated_ChatTextInputState(string: "caption")]))
+            try files.removeItem(at: gone)
+            let modal = try XCTUnwrap(restored())
+            waitUntil("both files are in the window") { session("mediaCount", modal) == .int(2) && session("captionLength", modal) == .int(7) }
+            XCTAssertTrue(shown.contains("gone.txt"))
+            XCTAssertEqual([session("mode", modal), session("hasChanges", modal)], [.string("file"), .bool(true)])
+            waitUntil("nothing is left of the kept copy") { resources.completedResourceStoragePath(id: place) == nil }
+            if isSent { modal.screen.loomView?.handle("send", [false, "", .null, "enter"]) }
+            waitUntil("the files are sent once") { sentMedia == (isSent ? 2 : 0) }
+            XCTAssertEqual(AttachmentComposer.keep(in: chat) == nil, isSent)
+            (modal.screen.host() as AttachmentComposer?)?.close()
+            modal.close()
+            waitUntil("the window is closed") { LoomModals.controllers(in: window).isEmpty }
+        }
+    }
+
     func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {
         let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
         let note = try folder().appendingPathComponent("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default

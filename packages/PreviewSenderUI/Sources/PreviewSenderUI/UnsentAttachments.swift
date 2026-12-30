@@ -2,6 +2,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import Foundation
 import InputTextView
+import InputView
 import PlatformServices
 import PreviewSenderRules
 import SwiftSignalKit

@@ -9,35 +9,20 @@ import XCTest
 @testable import PreviewSenderUI
 
 final class PreviewSenderBehaviorTests: XCTestCase {
-    private func makeImage(id: Int64 = 1, path: String? = nil) -> TelegramMediaImage {
+    private func makeImage(path: String? = nil) -> TelegramMediaImage {
         TelegramMediaImage(
-            imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id),
-            representations: path.map { [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileReferenceMediaResource(localFilePath: $0, randomId: id), progressiveSizes: [], immediateThumbnailData: nil)] } ?? [],
-            immediateThumbnailData: nil,
-            reference: nil,
-            partialReference: nil,
-            flags: []
-        )
+            imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1),
+            representations: path.map { [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileReferenceMediaResource(localFilePath: $0, randomId: 1), progressiveSizes: [], immediateThumbnailData: nil)] } ?? [],
+            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func makeFile(
-        id: Int64 = 1,
-        mimeType: String = "application/octet-stream",
-        resource: TelegramMediaResource = LocalFileMediaResource(fileId: 1),
-        attributes: [TelegramMediaFileAttribute] = []
-    ) -> TelegramMediaFile {
+    private func makeFile(_ resource: TelegramMediaResource, video flags: TelegramMediaVideoFlags? = nil) -> TelegramMediaFile {
         TelegramMediaFile(
-            fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id),
-            partialReference: nil,
-            resource: resource,
-            previewRepresentations: [],
-            videoThumbnails: [],
-            immediateThumbnailData: nil,
-            mimeType: mimeType,
-            size: nil,
-            attributes: attributes,
-            alternativeRepresentations: []
-        )
+            fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: resource,
+            previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+            mimeType: flags == nil ? "application/octet-stream" : "video/mp4", size: nil,
+            attributes: flags.map { [.Video(duration: 5, size: PixelDimensions(width: 640, height: 480), flags: $0, preloadSize: nil, coverTime: nil, videoCodec: nil)] } ?? [],
+            alternativeRepresentations: [])
     }
 
     func testCanCollagesFromUrlCoversEmptyWebpMusicVoiceGifAndPhotos() {
@@ -56,22 +41,13 @@ final class PreviewSenderBehaviorTests: XCTestCase {
             }
             return []
         }
-        let photoA = URL(fileURLWithPath: "/tmp/a.jpg")
-        let photoB = URL(fileURLWithPath: "/tmp/b.png")
-        let webp = URL(fileURLWithPath: "/tmp/c.webp")
-        let songA = URL(fileURLWithPath: "/tmp/a.mp3")
-        let songB = URL(fileURLWithPath: "/tmp/b.mp3")
-        let voice = URL(fileURLWithPath: "/tmp/voice.ogg")
-        let anim = URL(fileURLWithPath: "/tmp/anim.mp4")
-
-        XCTAssertFalse(canCollagesFromUrl([], fileAttributes: attrs))
-        XCTAssertTrue(canCollagesFromUrl([photoA], fileAttributes: attrs))
-        XCTAssertTrue(canCollagesFromUrl([photoA, photoB], fileAttributes: attrs))
-        XCTAssertTrue(canCollagesFromUrl([photoA, webp], fileAttributes: attrs))
-        XCTAssertTrue(canCollagesFromUrl([songA, songB], fileAttributes: attrs))
-        XCTAssertFalse(canCollagesFromUrl([songA, photoA], fileAttributes: attrs))
-        XCTAssertFalse(canCollagesFromUrl([photoA, voice], fileAttributes: attrs))
-        XCTAssertFalse(canCollagesFromUrl([photoA, anim], fileAttributes: attrs))
+        let cases: [([String], Bool)] = [
+            ([], false), (["a.jpg"], true), (["a.jpg", "b.png"], true), (["a.jpg", "c.webp"], true), (["a.mp3", "b.mp3"], true),
+            (["a.mp3", "a.jpg"], false), (["a.jpg", "voice.ogg"], false), (["a.jpg", "anim.mp4"], false),
+        ]
+        for (names, expected) in cases {
+            XCTAssertEqual(canCollagesFromUrl(names.map { URL(fileURLWithPath: "/tmp/" + $0) }, fileAttributes: attrs), expected, "\(names)")
+        }
     }
 
     func testAPictureOnAShareIsReadFromThatShare() throws {
@@ -86,20 +62,9 @@ final class PreviewSenderBehaviorTests: XCTestCase {
 
     func testOnlyLocalNonRoundVideosOfferEditing() {
         let photo = makeImage()
-        let localVideo = makeFile(
-            mimeType: "video/mp4",
-            resource: LocalFileVideoMediaResource(randomId: 7, path: "/tmp/v.mp4"),
-            attributes: [.Video(duration: 5, size: PixelDimensions(width: 640, height: 480), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]
-        )
-        let instantVideo = makeFile(
-            mimeType: "video/mp4",
-            resource: LocalFileVideoMediaResource(randomId: 8, path: "/tmp/round.mp4"),
-            attributes: [.Video(duration: 5, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]
-        )
-        let remoteVideo = makeFile(
-            mimeType: "video/mp4",
-            attributes: [.Video(duration: 5, size: PixelDimensions(width: 640, height: 480), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]
-        )
+        let localVideo = makeFile(LocalFileVideoMediaResource(randomId: 7, path: "/tmp/v.mp4"), video: [])
+        let instantVideo = makeFile(LocalFileVideoMediaResource(randomId: 8, path: "/tmp/round.mp4"), video: [.instantRoundVideo])
+        let remoteVideo = makeFile(LocalFileMediaResource(fileId: 1), video: [])
         XCTAssertTrue(EngineMedia.image(photo).previewImage === photo)
         XCTAssertTrue(EngineMedia.file(localVideo).previewFile === localVideo)
         XCTAssertFalse(canEditPreviewVideo(.image(photo)))
@@ -112,7 +77,7 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         for isSent in [false, true] {
             let folder = "tg_image_\(UInt32.random(in: .min ... .max)).d", names = [UUID(), UUID(), UUID()].map { "tg_image_\($0.uuidString).jpeg" }
             let paths = (["", "/tg_image_4000000001.png", ".png"].map { folder + $0 } + ["tg_temp_archive_4000000001_1", "tg_image_4000000001.png", "tg_preview_1_4000000001.mp4"] + names).map { NSTemporaryDirectory() + $0 }
-            let folders = [paths[0], paths[3]], archives = folders.map { EngineMedia.file(makeFile(resource: LocalFileArchiveMediaResource(randomId: 1, path: $0))) }
+            let folders = [paths[0], paths[3]], archives = folders.map { EngineMedia.file(makeFile(LocalFileArchiveMediaResource(randomId: 1, path: $0))) }
             for path in folders { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) }
             PendingVideoRenders.shared.add(path: paths[7], info: PendingVideoRenderInfo(duration: 1, dimensions: .zero, hasAudio: false, source: paths[5], frame: { nil }), rendering: .never())
             defer { for path in paths { try? FileManager.default.removeItem(atPath: path) } }
