@@ -363,9 +363,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let morphSource = rowMorphSource(139)
         let peerView = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         _ = peerView.start(next: { peer in
-            if let peer = peer, let modal = LoomScreens.modal("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) {
-                _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present(modal, for: context.window) }
-            }
+            guard let peer else { return }
+            _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) }
         })
     }
 

@@ -64,6 +64,11 @@ public struct PeerInfoRowTheme: Equatable {
         ProfileColors(backgroundColor: backgroundColor, textColor: textColor, accentColor: accentColor, borderColor: borderColor, grayForeground: grayForeground, grayTextColor: grayTextColor, selectedImage: selectedImage, unselectedImage: unselectedImage)
     }
 
+    func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
+        let value = self[keyPath: color]
+        return "\(value.hexString)@\(value.alphaComponent)"
+    }
+
     func documentHex(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let argb = self[keyPath: color].argb
         return String(format: "#%08x", (argb << 8) | (argb >> 24))

@@ -230,11 +230,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         return nil
     }
 
-    let hasDiscussion: Bool
-    if case .known(.some)? = cachedChannel?.linkedDiscussionPeerId { hasDiscussion = true } else { hasDiscussion = false }
-    let isMember: Bool
-    if case .member? = channel?.participationStatus { isMember = true } else { isMember = false }
-
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
         "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? (group.addressName != nil)),
@@ -250,11 +245,11 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "basic": .bool(basic != nil), "cached": .bool(basic != nil ? cachedGroup != nil : channel != nil && cachedChannel != nil),
         "editing": .bool(draft != nil), "creator": .bool(access.isCreator), "admin": .bool(basicAdmin != nil || channel?.adminRights != nil),
         "adminCanChangeInfo": .bool(basicAdmin?.rights.contains(.canChangeInfo) == true),
-        "member": .bool(isMember), "changeInfo": .bool(access.canEditGroupInfo), "banMembers": .bool(access.canEditMembers),
+        "member": .bool(channel?.participationStatus == .member), "changeInfo": .bool(access.canEditGroupInfo), "banMembers": .bool(access.canEditMembers),
         "public": .bool(access.isPublic), "invite": .bool(access.canCreateInviteLink), "bannedRights": (basic?.defaultBannedRights ?? channel?.defaultBannedRights).map { .int(Int($0.flags.rawValue)) } ?? .null,
         "welcome": .bool(basic?.hasPermission(.manageWelcomeMessages) ?? channel?.hasPermission(.manageWelcomeMessages) ?? false),
         "stickerSet": .bool(cachedChannel?.flags.contains(.canSetStickerSet) == true),
-        "forum": .bool(channel?.flags.contains(.isForum) == true), "discussion": .bool(hasDiscussion),
+        "forum": .bool(channel?.flags.contains(.isForum) == true), "discussion": .bool(cachedChannel?.linkedDiscussionPeerId.peerId != nil),
         "linkedDiscussion": .bool(linked != nil), "community": .bool(communityId != nil),
         "minimumTopics": configuredForumMinimum.map(Value.int) ?? .null, "basicMemberCount": .int(cachedGroup?.participants?.participants.count ?? 0),
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),

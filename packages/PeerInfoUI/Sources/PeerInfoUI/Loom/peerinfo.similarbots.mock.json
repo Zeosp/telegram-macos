@@ -34,7 +34,7 @@
         }
       ]
     },
-    "hasProfileTheme": false,
+    "profilePalette": null,
     "plainList": false,
     "premium": false,
     "premiumLimit": 10
@@ -65,7 +65,13 @@
             }
           ]
         },
-        "hasProfileTheme": true,
+        "profilePalette": {
+          "text": "#ffffff",
+          "status": "#ffffffaa",
+          "separator": "#ffffff33",
+          "background": "#3b2c5e",
+          "accent": "#ffcc66"
+        },
         "plainList": false,
         "premium": false,
         "premiumLimit": 10
@@ -87,7 +93,7 @@
             }
           ]
         },
-        "hasProfileTheme": false,
+        "profilePalette": null,
         "plainList": true,
         "premium": false,
         "premiumLimit": 10

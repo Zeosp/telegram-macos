@@ -47,7 +47,7 @@ final class RecommendationPage: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["premium"] = .bool(opening.context?.isPremium == true)
-        if let environment = opening.environment { screen.environment = Self.themedEnvironment(environment, profileTheme: { [weak self] in self?.rowTheme }) }
+        if !bots, let environment = opening.environment { screen.environment = Self.themedEnvironment(environment, profileTheme: { [weak self] in self?.rowTheme }) }
     }
 
     func attach(_ screen: LoomScreenController) {
@@ -72,7 +72,15 @@ final class RecommendationPage: LoomBoundLibrary {
             guard let self, let screen else { return }
             let palette = appearance.presentation.colors
             screen.set("plainList", .bool(palette.listBackground == palette.background))
-            if self.rowTheme != colors {
+            if self.bots {
+                screen.set("profilePalette", colors.map { [
+                    "background": .string($0.documentColor(\.backgroundColor)),
+                    "text": .string($0.documentColor(\.textColor)),
+                    "status": .string($0.documentColor(\.grayTextColor)),
+                    "separator": .string($0.documentColor(\.borderColor)),
+                    "accent": .string($0.documentColor(\.accentColor))
+                ] } ?? .null)
+            } else if self.rowTheme != colors {
                 self.rowTheme = colors
                 screen.set("hasProfileTheme", .bool(colors != nil))
                 DispatchQueue.main.async { [weak screen] in screen.map { $0.application?.update(context: $0.environment.refresh(), themeOnly: true) } }

@@ -235,7 +235,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
             guard !items.isEmpty else { return }
             LoomMenuHost.present(items, event: event, for: control)
         } else if let row = rows[target.row] as? TextAndLabelItem {
-            row.linkInteractions.processURL(target.value)
+            row.openLink(target.value)
         } else if rows[target.row] is PeerInfoSectionTextItem {
             LinkHooks.openLink(target.value)
         }

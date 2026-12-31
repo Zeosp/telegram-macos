@@ -3,13 +3,8 @@ import TelegramCore
 import TelegramContext
 import HiddenChats
 func peerInfoMainPeer(_ peer: EngineRawPeer?, context: any AccountContextProtocol) -> EngineRawPeer? {
-    guard let peer else {
-        return nil
-    }
-    if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peer.id) {
-        return (peer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? peer
-    }
-    return peer
+    guard let channel = peer as? TelegramChannel, HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(channel.id) else { return peer }
+    return hiddenChatsStrangerChannel(channel)
 }
 
 func visibleCommonGroupsCount(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<Int32?, NoError> {
