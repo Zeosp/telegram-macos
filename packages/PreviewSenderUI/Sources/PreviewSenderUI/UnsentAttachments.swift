@@ -1,5 +1,5 @@
+import ChatCore
 import Foundation
-import InputView
 import PlatformServices
 import PreviewSenderRules
 import SwiftSignalKit
