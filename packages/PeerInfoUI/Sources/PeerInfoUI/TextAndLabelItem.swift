@@ -88,10 +88,6 @@ class TextAndLabelItem: PeerInfoRowItem {
         profileAppearance.map { _ in rowText.recolored(.white) } ?? rowText
     }
 
-    func openLink(_ value: Any) {
-        linkInteractions.processURL(value)
-    }
-
     func copySelection(_ range: NSRange, matching text: String) -> Bool {
         if let wholeWordCopyText {
             Platform.current.pasteboard.copy(wholeWordCopyText)

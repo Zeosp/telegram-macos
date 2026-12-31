@@ -64,11 +64,6 @@ public struct PeerInfoRowTheme: Equatable {
         ProfileColors(backgroundColor: backgroundColor, textColor: textColor, accentColor: accentColor, borderColor: borderColor, grayForeground: grayForeground, grayTextColor: grayTextColor, selectedImage: selectedImage, unselectedImage: unselectedImage)
     }
 
-    func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
-        let value = self[keyPath: color]
-        return "\(value.hexString)@\(value.alphaComponent)"
-    }
-
     func documentHex(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let argb = self[keyPath: color].argb
         return String(format: "#%08x", (argb << 8) | (argb >> 24))
@@ -156,11 +151,8 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     }
 
     override var height: CGFloat {
-        documentHeight > 0 ? documentHeight : height(usingTitleHeight: viewType == .legacy || name.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title)))
-    }
-
-    func height(usingTitleHeight titleHeight: CGFloat) -> CGFloat {
-        let insets = viewType.innerInset
+        guard documentHeight <= 0 else { return documentHeight }
+        let insets = viewType.innerInset, titleHeight = viewType == .legacy || name.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title))
         return PeerInfoRowMetrics.actionRowHeight(baseHeight: super.height, isLegacy: viewType == .legacy, verticalInsets: insets.top + insets.bottom, titleHeight: titleHeight)
     }
 

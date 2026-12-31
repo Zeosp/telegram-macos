@@ -36,10 +36,6 @@ func peerInfoInvitesToChannel(_ peer: EnginePeer) -> Bool {
     return false
 }
 
-private func loadOptionalPeer(_ peerId: EnginePeer.Id?, context: any AccountContextProtocol) -> Signal<EngineRawPeer?, NoError> {
-    peerId.map { context.engine.profileLoadedPeer($0) |> map(Optional.init) } ?? .single(nil)
-}
-
 private func prepareChatAndInfo<Context: AccountContextProtocol>(peer: EngineRawPeer, context: Context, navigation: LoomNavigationHost, beforeLoading: () -> Void = {}, completion: @escaping (LoomNavigationHost?, LoomScreenHost, LoomScreenHost) -> Void) {
     var chat: LoomScreenHost? = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as? LoomScreenController
     beforeLoading()
@@ -64,7 +60,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         guard let page = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": false, "canOpenLink": .bool(linksManager.raw != nil)]) as? LoomScreenController else { return }
         page.onResult = { [weak self, weak page] result in
             guard let self else { return }
-            self.visibilitySetupDisposable.set((loadOptionalPeer(Int64(result.text).map(EnginePeer.Id.init), context: self.context) |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
+            let upgraded: Signal<EngineRawPeer?, NoError> = Int64(result.text).map { self.context.engine.profileLoadedPeer(EnginePeer.Id($0)) |> map(Optional.init) } ?? .single(nil)
+            self.visibilitySetupDisposable.set((upgraded |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
                 if let peer { self?.changeControllers(peer) }
                 page?.navigationController?.back()
             }))
@@ -201,9 +198,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
                 guard peer.hasPermission(.addAdmins) else { notice("addBotNoRights", []); return }
                 LoomAppUI.ask(L.channel.addBotErrorHaveRights, ok: L.channel.addBotAsAdmin, for: context.window) { answer in
                     guard answer.ok else { return }
-                    if let controller = LoomScreens.modal("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup]) {
-                        LoomScreens.present(controller, for: context.window)
-                    }
+                    LoomScreens.present("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup])
                 }
             })
         }))
