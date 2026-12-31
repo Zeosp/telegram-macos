@@ -67,7 +67,11 @@ public enum LoomMessageImages {
     private static let nextQueue = Atomic<Int>(value: 0)
 
     public static func register(_ pipeline: LoomImagePipeline, prefix: String, resolve: @escaping (_ name: String, _ scale: CGFloat) -> Signal<Source?, NoError>) {
-        pipeline.register(prefix, baking: { name, size, scale, options, deliver in
+        pipeline.register(prefix, baking: loader(resolve))
+    }
+
+    public static func loader(_ resolve: @escaping (_ name: String, _ scale: CGFloat) -> Signal<Source?, NoError>) -> LoomNamedPictures.BakingLoader {
+        { name, size, scale, options, deliver in
             let queue = queues[nextQueue.modify { ($0 + 1) % queues.count }]
             let renders = resolve(name, scale) |> mapToSignal { source -> Signal<(ImageDataTransformation, TransformImageArguments, Bool), NoError> in
                 guard let source = source else { return .single((ImageDataTransformation(data: ImageRenderData(nil, nil, true)), TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size), true)) }
@@ -111,7 +115,7 @@ public enum LoomMessageImages {
                 _ = state.modify { (true, $0.generation &+ 1) }
                 disposable.dispose()
             }
-        })
+        }
     }
 
     public static func photo(engine: TelegramEngine, reference: ImageMediaReference, scale: CGFloat) -> Source {
@@ -171,9 +175,8 @@ public enum LoomMessageImages {
         return TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))
     }
 
-    public static func pipeline(account: Account, emoji: @escaping (Int64) -> Signal<TelegramMediaFile?, NoError>) -> LoomImagePipeline {
-        let pipeline = LoomImagePipeline()
-        register(pipeline, prefix: photoPrefix) { [weak account] name, scale in
+    public static func pictures(account: Account, emoji: @escaping (Int64) -> Signal<TelegramMediaFile?, NoError>) -> [LoomNamedPictures] {
+        [.baking(photoPrefix, loader { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
             return message(account, name, prefix: photoPrefix) |> map { message in
                 guard let message = message else { return nil }
@@ -187,8 +190,7 @@ public enum LoomMessageImages {
                 }
                 return nil
             }
-        }
-        register(pipeline, prefix: filePrefix) { [weak account] name, scale in
+        }), .baking(filePrefix, loader { [weak account] name, scale in
             guard let account = account else { return .single(nil) }
             return message(account, name, prefix: filePrefix) |> map { message in
                 guard let message = message else { return nil }
@@ -202,13 +204,11 @@ public enum LoomMessageImages {
                 }
                 return nil
             }
-        }
-        register(pipeline, prefix: emojiPrefix) { [weak account] name, scale in
+        }), .baking(emojiPrefix, loader { [weak account] name, scale in
             guard let account = account, let fileId = Int64(name.dropFirst(emojiPrefix.count)) else { return .single(nil) }
             return emoji(fileId) |> take(1) |> map { file in
                 file.map { LoomMessageImages.emoji(engine: TelegramEngine(account: account), file: $0, scale: scale) }
             }
-        }
-        return pipeline
+        })]
     }
 }

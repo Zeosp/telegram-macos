@@ -3,6 +3,7 @@ import Dispatch
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit; import TelegramContext
@@ -37,21 +38,19 @@ public extension AppHooks {
 }
 
 public extension AppAccountContext {
-    func pageImages(_ configure: (LoomImagePipeline) -> Void = { _ in }) -> LoomImageSource? {
-        let pipeline = LoomMessageImages.pipeline(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
-        pipeline.inlineMediaFactory = { [weak self] id, size, tint in
+    func pageImages(_ more: [LoomNamedPictures] = []) -> LoomImageSource? {
+        let messages = LoomMessageImages.pictures(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
+        let pictures = loomNamedPictures(messages + [.plain("qr:", loomQrCode)] + more) { [weak self] id, size, tint in
             guard let self else { return nil }
             let color = PlatformColor(tint)
             return LoomInlineImage.make(id, tint: color) ?? LoomInlineLottie.make(id, size: size, tint: color, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
                 ?? LoomAnimatedEmoji.make(id, size: size, tint: tint, context: self)
         }
-        pipeline.register("qr:", loader: loomQrCode)
-        configure(pipeline)
-        return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pipeline))
+        return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pictures))
     }
 }
 
-private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
+private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomNamedPictures.Deliver) -> (() -> Void)? {
     let rest = name.dropFirst("qr:".count)
     guard let colon = rest.firstIndex(of: ":"), size.width > 0, size.height > 0 else { return nil }
     let text = String(rest[rest.index(after: colon)...])
