@@ -1,5 +1,5 @@
 import AppAnalytics
-import AppWiring
+@testable import AppWiring
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
@@ -119,7 +119,12 @@ final class SendWindowWiringTests: WiringTestCase {
             chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
             chat.sendMedias = send
             let other = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+            context.sharedContext.lock.update { $0.isPasscodeLocked = true }
             [chat, other].forEach(AttachmentComposer.restore)
+            XCTAssertEqual(AttachmentComposer.keep(in: other).wait(timeout: .now() + 10), .success)
+            settle()
+            XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
+            context.sharedContext.lock.update { $0.isPasscodeLocked = false }
             waitUntil("the window is back") { !LoomModals.controllers(in: window).isEmpty }
             AttachmentComposer.restore(in: other)
             XCTAssertEqual(AttachmentComposer.keep(in: other).wait(timeout: .now() + 10), .success)

@@ -2213,11 +2213,11 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
     }
 
     public static func restore(in chat: ChatInteraction) {
-        let location = chat.chatLocation, resources = chat.context.engine.resources
+        let location = chat.chatLocation, resources = chat.context.engine.resources, isLocked = chat.context.sharedContext.isPasscodeLocked
         UnsentAttachments.storing.async { [weak chat, taken = restoredIds] in
             guard var unsent = UnsentAttachments.all(in: location, resources).last(where: { !taken.contains($0.id) }) else { return }
             unsent.unpack(resources)
-            _ = (pickedFiles(unsent.attachments.urls) |> deliverOnMainQueue).start(next: { files in
+            _ = (combineLatest(queue: .mainQueue(), pickedFiles(unsent.attachments.urls), isLocked) |> filter { !$0.1 } |> take(1)).start(next: { files, _ in
                 guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil,
                       restoredIds.insert(unsent.id).inserted else { return unsent.discardUnpacked() }
                 let refused = zip(unsent.attachments.urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
