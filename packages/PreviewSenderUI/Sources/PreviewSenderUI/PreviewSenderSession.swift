@@ -2177,6 +2177,7 @@ private final class PreviewSenderSession {
 public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
     private static let rowPrefix = "previewSender.row:"
     private static let effectPrefix = "previewSender.effect:"
+    private static var restoredIds = Set<UUID>()
 
     private let session: PreviewSenderSession
     private let environment: LoomUIEnvironment?
@@ -2213,11 +2214,12 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
 
     public static func restore(in chat: ChatInteraction) {
         let location = chat.chatLocation, resources = chat.context.engine.resources
-        UnsentAttachments.storing.async { [weak chat] in
-            guard var unsent = UnsentAttachments.all(in: location, resources).last else { return }
+        UnsentAttachments.storing.async { [weak chat, taken = restoredIds] in
+            guard var unsent = UnsentAttachments.all(in: location, resources).last(where: { !taken.contains($0.id) }) else { return }
             unsent.unpack(resources)
             _ = (pickedFiles(unsent.attachments.urls) |> deliverOnMainQueue).start(next: { files in
-                guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil else { return unsent.discardUnpacked() }
+                guard let chat, chat.chatLocation == location, chat.presentation.state == .normal, open(in: chat) == nil,
+                      restoredIds.insert(unsent.id).inserted else { return unsent.discardUnpacked() }
                 let refused = zip(unsent.attachments.urls, files).filter { $1?.isEmpty != false }.map { (url: $0, file: $1) }
                 defer { for text in refusedFilesTexts(refused) { LoomAppUI.infoAbove(text, for: chat.context.window) } }
                 unsent.remove(refused.map(\.url))
@@ -2226,19 +2228,6 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
                     native: ["interaction": chat, "caption": unsent.caption as Any, "restored": unsent])
             })
         }
-    }
-
-    public static func attachJourney(_ journey: AnalyticsMediaJourney, to controller: AnyObject) {
-        guard let session = session(for: controller) else {
-            journey.discard()
-            return
-        }
-        session.analyticsMediaJourney = journey
-    }
-
-    public static func bindSendSourceValidation(_ isCurrent: @escaping () -> Bool, to controller: AnyObject) -> Bool {
-        guard let session = session(for: controller) else { return false }
-        return session.bindSendSourceValidation(isCurrent)
     }
 
     public static func hasPreviewSenderModal(above modal: ModalPresentable?) -> Bool {

@@ -71,8 +71,7 @@ func connectStories() {
     StoriesHooks.makeSeenPeerMenuItem = { title, peer, context, handler in
         ChatPeerMenuItem(peer._asPeer(), title: title, context: context, selfSaved: true, open: handler)
     }
-    StoriesHooks.bindPreviewSendValidation = { AttachmentComposer.bindSendSourceValidation($1, to: $0) }
-    StoriesHooks.attachPreviewJourney = { AttachmentComposer.attachJourney($1, to: $0) }
+    StoriesHooks.validatedPreview = AttachmentComposer.validated
     StoriesHooks.makeStoryCanvas = makeStoryCanvas
 }
 

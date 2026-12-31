@@ -2136,10 +2136,9 @@ public enum StoryViewerLoomLibrary {
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
             journey?.selected(count: urls.count, mode: asMedia ? .media : .file)
-            guard let controller = LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": .bool(asMedia), "storyAttachment": true],
-                native: ["interaction": chatSession, "urls": urls, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext]),
-                  StoriesHooks.bindPreviewSendValidation(controller, { [weak self] in self?.closed == false && replyIsCurrent() }) else { journey?.discard(); return }
-            if let journey { StoriesHooks.attachPreviewJourney(controller, journey) }
+            let preview = LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": .bool(asMedia), "storyAttachment": true],
+                native: ["interaction": chatSession, "urls": urls, "caption": caption as Any, "presentation": darkAppearance, "analyticsContext": analyticsContext])
+            guard let controller = StoriesHooks.validatedPreview(preview, journey, { [weak self] in self?.closed == false && replyIsCurrent() }) else { return }
             LoomScreens.present(controller, for: context.hostWindow)
         }
 

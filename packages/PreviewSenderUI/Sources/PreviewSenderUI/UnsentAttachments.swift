@@ -13,7 +13,7 @@ struct UnsentAttachments: Codable {
 
     static let storing = DispatchQueue(label: "org.telegram.UnsentAttachments")
 
-    private var id = UUID()
+    private(set) var id = UUID()
     private(set) var attachments: PreviewSenderAttachments
     private let text: Data?
     private var copies: [String: Copy] = [:]

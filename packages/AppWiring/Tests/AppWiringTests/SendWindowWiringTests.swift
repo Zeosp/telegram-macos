@@ -118,8 +118,13 @@ final class SendWindowWiringTests: WiringTestCase {
             let send = chat.sendMedias
             chat = ChatInteraction(chatLocation: chat.chatLocation, context: context)
             chat.sendMedias = send
-            AttachmentComposer.restore(in: chat)
+            let other = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+            [chat, other].forEach(AttachmentComposer.restore)
             waitUntil("the window is back") { !LoomModals.controllers(in: window).isEmpty }
+            AttachmentComposer.restore(in: other)
+            XCTAssertEqual(AttachmentComposer.keep(in: other).wait(timeout: .now() + 10), .success)
+            settle()
+            XCTAssertEqual(LoomModals.controllers(in: window).count, 1)
             let modal = try XCTUnwrap(LoomModals.controllers(in: window).first as? LoomScreenModal)
             modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
             return modal

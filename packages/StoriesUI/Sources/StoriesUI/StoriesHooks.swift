@@ -73,6 +73,5 @@ public enum StoriesHooks {
     public static var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public static var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public static var makeSeenPeerMenuItem: (String, EnginePeer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }
-    public static var bindPreviewSendValidation: (ModalPresentable, @escaping () -> Bool) -> Bool = { _, _ in false }
-    public static var attachPreviewJourney: (ModalPresentable, AnalyticsMediaJourney) -> Void = { _, journey in journey.discard() }
+    public static var validatedPreview: (LoomScreenModal?, AnalyticsMediaJourney?, @escaping () -> Bool) -> LoomScreenModal? = { _, journey, _ in journey?.discard(); return nil }
 }
