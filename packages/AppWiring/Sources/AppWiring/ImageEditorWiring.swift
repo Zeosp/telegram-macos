@@ -8,6 +8,7 @@ import SwiftSignalKit
 
 func installPreviewSenderEditors() {
     PreviewSenderImageEditorHooks.shared.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
+    PreviewSenderImageEditorHooks.shared.turned = { $0?.unwrap(as: EditedImageData.self)?.makeImage($1, interface: true, applyPainting: false) ?? $1 }
     PreviewSenderImageEditorHooks.shared.paint = makePreviewPaintEditor
     PreviewSenderImageEditorHooks.shared.editVideo = { context, url, edited, analytics, cancelled, completion in
         makeVideoEditor(context: context, url: url, edited: edited as? EditedVideoData, analytics: analytics, onCancelled: cancelled, completion: completion)
@@ -21,10 +22,9 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
         exportImage: { updatedPaintings, updatedEntities, isCurrent, completion in
             guard request.beginExport() else { completion(false); return EmptyDisposable }
             var editedData = data
-            editedData.paintings = updatedPaintings
-            editedData.entities = updatedEntities
+            editedData.drawing = (updatedPaintings, updatedEntities)
             var applied = false, finished = false
-            let new = EditedImageData.generateNewUrl(data: editedData, selectedRect: CGRect(origin: .zero, size: request.image.size), selectedImageSize: request.image.size, allowsAnimation: true) |> deliverOnMainQueue |> afterDisposed {
+            let new = EditedImageData.generateNewUrl(data: editedData, selectedRect: data.selectedPixelRect ?? CGRect(origin: .zero, size: request.image.size), selectedImageSize: request.image.size, allowsAnimation: true) |> deliverOnMainQueue |> afterDisposed {
                 Queue.mainQueue().justDispatch {
                     finished = true
                     request.updatePreview(nil)
@@ -35,7 +35,9 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
             request.setDisposable(subscription)
             request.startRendering { if request.retryEditing() { completion(false) } }
             if editedData.hasAnimatedStickers {
-                let preview = Signal<_, NoError>.single(request.image) |> deliverOn(resourcesQueue) |> map { editedData.makeImage($0, interface: false) } |> deliverOnMainQueue
+                let preview = Signal<_, NoError>.single(editedData) |> deliverOn(resourcesQueue) |> map { data in
+                    data.originalImage.map { data.makeImage($0, interface: false) }
+                } |> deliverOnMainQueue
                 subscription.add(preview.start(next: { if !finished { request.updatePreview($0) } }))
             }
             subscription.add(request.analyticsContext.preservingPresentation(new).start(next: { result in
@@ -43,7 +45,7 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
                     if request.retryEditing() { completion(false) }
                     return
                 }
-                let wrapped = editedData.hasntData ? nil : OpaqueEditedImageData(editedData)
+                let wrapped = new == data.originalUrl ? nil : OpaqueEditedImageData(editedData)
                 guard request.applyResult(new, wrapped) else { return }
                 applied = true
                 completion(true)
@@ -53,5 +55,5 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
         alone: true,
         analyticsContext: request.analyticsContext
     )
-    return makeImageCanvas(request.image, context: request.context, actions: data.paintings, entities: data.entities, options: options) { _, _ in } as? LoomScreenModal
+    return makeImageCanvas(request.image, context: request.context, actions: data.drawing.strokes, entities: data.drawing.entities, options: options) { _, _ in } as? LoomScreenModal
 }

@@ -73,6 +73,8 @@
     }
   },
   "scenarios": {
+    "ageAgreed": {"libraries": {"dataStorage.setSensitive": {"value": {"kind": "confirm"}}, "ui.confirm": {"value": true}}},
+    "noAnswer": {"libraries": {"dataStorage.setSensitive": {"value": {"kind": "done"}, "delayMs": 60000}, "account.clearDrafts": {"value": null, "delayMs": 45000}}},
     "narrowGermanSummaries": {
       "width": 360,
       "strings": {

@@ -115,6 +115,54 @@ class LoomBindingsCodemodFileTests(unittest.TestCase):
                     self.assertEqual((self.root / "Good.swift").read_text(encoding="utf-8"), self.source)
                     self.assertEqual(self.catalog_path.read_text(encoding="utf-8"), self.catalog)
 
+    def test_non_string_kind_is_rejected_before_anything_is_written(self):
+        name = mod.CATALOG.relative_to(mod.ROOT).as_posix()
+        error = f"loom-bindings-codemod: error: {name}: x.g: function kind must be a string"
+        source = (self.root / "Good.swift").read_bytes()
+        for kind in ([], {}, 7, False, None):
+            catalog = json.loads(self.catalog)
+            catalog[0]["functions"].append({"name": "g", "parameters": ["b"], "kind": kind})
+            inputs = {
+                self.root / "Good.swift": source,
+                self.root / "Other.swift": source.replace(b"x.f", b"x.g"),
+                self.catalog_path: json.dumps(catalog).encode("utf-8"),
+            }
+            for arguments in (("Good.swift", "Other.swift"), ("--dry-run", "Good.swift", "Other.swift")):
+                with self.subTest(kind=kind, arguments=arguments):
+                    for path, data in inputs.items():
+                        path.write_bytes(data)
+                    result = self.run_tool(*arguments)
+                    self.assertEqual((result.returncode, result.stdout), (2, ""))
+                    self.assertEqual(result.stderr.count("\n"), 2)
+                    self.assertEqual(result.stderr.splitlines()[-1], error)
+                    for path, data in inputs.items():
+                        self.assertEqual(path.read_bytes(), data, path)
+
+    def test_a_broken_catalog_is_named_before_anything_is_written(self):
+        name = mod.CATALOG.relative_to(mod.ROOT).as_posix()
+        for content, reason in (
+            (None, os.strerror(errno.ENOENT)),
+            (b"\xff\xfe\xff", "not UTF-8"),
+            (b"[", "Expecting value"),
+            (b"{}", "not a list of libraries"),
+            (b"[5]", "not a list of libraries"),
+            (b'[{"name":"x"}]', "not a list of libraries"),
+            (b'[{"name":"x","functions":[{}]}]', "not a list of libraries"),
+        ):
+            for arguments in (("Good.swift",), ("--dry-run", "Good.swift")):
+                with self.subTest(content=content, arguments=arguments):
+                    if content is None:
+                        self.catalog_path.unlink(missing_ok=True)
+                    else:
+                        self.catalog_path.write_bytes(content)
+                    result = self.run_tool(*arguments)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 2)
+                    self.assertIn(f"loom-bindings-codemod: error: {name}: {reason}", result.stderr.splitlines()[-1])
+                    self.assertEqual((self.root / "Good.swift").read_text(encoding="utf-8"), self.source)
+                    self.assertEqual(self.catalog_path.read_bytes() if content is not None else None, content)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,6 +44,8 @@ state messages = []
 state rows = []
 state ix = [:]
 state live = [:]
+state audioPlaying = 0
+state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state chromeHover = -1
 state cursor = ""
 state awaitingLatest = true
@@ -172,6 +174,8 @@ on key(name, modifiers) {
     if name == "search" || (name == "escape" && searching) {
         emit("rightButton")
     } else if !searching && (name == "end" || (name == "down" && contains(modifiers ?? [], "cmd"))) {
+        focusedEvent = ""
+        focusedLink = ""
         scroll.to("history", "bottom", false)
     } else if !searching && (name == "up" || name == "down" || name == "left" || name == "right") && count(groups) > 0 {
         let current = findIndex(groups, g => groupId(g) == focusedEvent)
@@ -180,7 +184,7 @@ on key(name, modifiers) {
         let links = unique(map(rowLinks(row), "link"))
         let j = indexOf(links, focusedLink)
         focusedEvent = row.id
-        focusedLink = links[i != current || j < 0 ? 0 : (j + count(links) + (name == "left" ? -1 : 1)) % max(1, count(links))] ?? ""
+        focusedLink = links[i != current || j < 0 ? 0 : (j + count(links) + (name == "left" ? -1 : name == "right" ? 1 : 0)) % max(1, count(links))] ?? ""
         scroll.to("service-" + row.id, "nearest", false)
     } else if !searching && (name == "return" || name == "space") && focusedLink != "" {
         emit("link", focusedLink)
@@ -283,7 +287,7 @@ RecentActionsPanel(title: l10n("Channel.EventFilter.Filters"), settings: l10n("A
                 List(spacing: 0) {
                     for row in displayRows(plan, rows) key (row.id ?? row.k ?? row % 4294967296) {
                         if row.id == nil {
-                            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: chromeHover, retracting: [])
+                            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: chromeHover, audioFrame: audioFrame, audioPlaying: $audioPlaying, retracting: [])
                         } else if row.events != nil {
                             let service = serviceRow(row.events)
                             RecentActionRow(id: service.id, summary: service.summary, block: service.block, photo: service.photo, focus: focusedEvent == service.id ? focusedLink : "")

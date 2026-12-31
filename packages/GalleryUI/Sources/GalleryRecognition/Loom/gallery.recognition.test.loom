@@ -10,9 +10,9 @@ test "The chip sits under the code, centred on it, and both open the code" {
     expect(element("codeChip-0").text == "t.me/durov")
     tap("codeArea-0")
     tap("codeChip-0")
-    expectEvent("openBarcode", args: [0], count: 2)
+    expectEvent("openLink", args: ["https://t.me/durov"], count: 2)
     menu("codeChip-0")
-    expectEvent("barcodeMenu", args: [0], count: 1)
+    expectEvent("barcodeMenu", args: [state("recognition").barcodes[0]], count: 1)
 }
 
 test "The chip moves above a code that touches the bottom" {
@@ -42,6 +42,11 @@ test "The outline shows only while the pointer is on the code or its chip" {
     expect(highlighted(0) && !highlighted(1))
     set(hover: "area-1")
     expect(highlighted(1) && near(1) && !near(0))
+}
+
+test "QR chips keep slashes in query values" {
+    expect(codeDisplayText(["link": "https://example.org/?path=/docs/"]) == "example.org/?path=/docs/")
+    expect(codeDisplayText(["link": "https://example.org/#/guide/"]) == "example.org/#/guide/")
 }
 
 test "Links lose the web scheme and the trailing slash, payloads show their first line" {
@@ -115,6 +120,12 @@ test "The plate behind a leaning translation keeps the size of its line" {
     expect(abs(translatedItems(state("translation"), size)[2].rect[2] - 260) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[3] - 40) < 0.1)
     expect(abs(translatedItems(state("translation"), size)[2].rect[0] - 320) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[1] - 310) < 0.1)
     expect(abs(element("translated-4").frame.width - 300) < 0.1 && abs(element("translated-4").frame.height - 60) < 0.1)
+}
+
+test "Inactive recognition hides the progress bar" {
+    scenario("progress")
+    handle("result", args: [nil, nil])
+    expect(!state("progressShown"))
 }
 
 test "Recognition progress fills the bottom line and finishing hides it" {

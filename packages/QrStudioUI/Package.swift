@@ -32,7 +32,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LottiePlayer", "../LottiePlayer"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("TelegramMedia", "../TelegramMedia"),
     ("TelegramRust", "../TelegramRust"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("PlatformServices", "../PlatformServices"),
@@ -55,6 +54,7 @@ package = Package(
             name: "QrStudioUI",
             dependencies: [
                 "QrStudioModel",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
