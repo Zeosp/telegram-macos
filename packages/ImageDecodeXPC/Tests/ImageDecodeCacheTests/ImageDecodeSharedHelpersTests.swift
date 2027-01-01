@@ -121,5 +121,7 @@ final class ImageDecodeSharedHelpersTests: XCTestCase {
             XCTAssertEqual(ImageDecodeLimits.filteredProperties(exceeds, skippingInvalidProperties: true)?.count, exceeds.count - 1, "\(index)")
         }
         XCTAssertNil(ImageDecodeLimits.filteredProperties(fields(129, 1), skippingInvalidProperties: true))
+        let mostlyBad = fields(100, full + [Double.nan]).merging((0 ..< 20).map { ("good\($0)", 1) }) { bad, _ in bad }
+        XCTAssertEqual(ImageDecodeLimits.filteredProperties(mostlyBad, skippingInvalidProperties: true)?.count, 20)
     }
 }
